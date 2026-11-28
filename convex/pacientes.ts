@@ -921,6 +921,7 @@ const TABELAS_DE_CONVERSA = [
   'avisosEquipe',
 ] as const;
 const TABELAS_DE_CONFIGURACAO = [
+  'cartilhasHospital',
   'hospitais',
   'palavrasDeRisco',
   'termosConsentimento',
@@ -953,6 +954,13 @@ export const apagarDadosDeTeste = internalMutation({
     ];
     let apagados = 0;
     let continua = false;
+    if (args.incluirConfiguracao) {
+      // The guide PDFs live in file storage: delete the files with their rows.
+      const cartilhas = await ctx.db.query('cartilhasHospital').take(LOTE_EXCLUSAO);
+      for (const cartilha of cartilhas) {
+        await ctx.storage.delete(cartilha.storageId);
+      }
+    }
     for (const tabela of tabelas) {
       const lote = await ctx.db.query(tabela).take(LOTE_EXCLUSAO);
       for (const documento of lote) {

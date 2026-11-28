@@ -248,7 +248,8 @@ const schema = defineSchema({
     nomeArquivo: v.string(),
     tamanho: v.number(),
     publicadaEm: v.number(),
-    publicadaPor: v.id('users'),
+    /** Who uploaded it on Configurações (empty for the test PDF of `pnpm run demo:pacientes`). */
+    publicadaPor: v.optional(v.id('users')),
     mediaIdMeta: v.optional(v.string()),
     mediaEnviadaEm: v.optional(v.number()),
   }).index('by_organizationId', ['organizationId']),

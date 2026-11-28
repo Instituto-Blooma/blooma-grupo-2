@@ -11,7 +11,9 @@
 import { ConvexError, v } from 'convex/values';
 import { internal } from './_generated/api';
 import type { Doc, Id } from './_generated/dataModel';
-import { internalMutation, type MutationCtx } from './_generated/server';
+import { internalAction, internalMutation, type MutationCtx } from './_generated/server';
+import { MENSAGEM_EQUIPE_VAI_AJUDAR } from './canal';
+import { cartilhaDoHospital } from './cartilha';
 import { configuracaoDoHospital, type ConfiguracaoTriagem } from './lib/configuracaoTriagem';
 import {
   calcularResultados,
@@ -22,7 +24,7 @@ import {
 } from './lib/protocolo';
 import { normalizarTexto } from './lib/texto';
 import { tenantsClient } from './lib/tenantsClient';
-import { MENSAGEM_CRISE } from './pacientes';
+import { MENSAGEM_CRISE, termoAtual } from './pacientes';
 import { colocarNaFila, mensagemFinalDoCheckin, textoDaEtapa, ultimoProtocolo } from './triagem';
 
 /** First-setup hospital (convex/testing/e2e.ts); older local setups still have "acme-corp". */
@@ -51,7 +53,12 @@ type PacienteFicticia = {
   prontuario?: string;
   criadaHaDias: number;
   triagem?: Triagem;
-  extra?: 'palavra_de_risco' | 'robo_nao_entendeu' | 'cadastro_incompleto' | 'sem_termo';
+  extra?:
+    | 'palavra_de_risco'
+    | 'robo_nao_entendeu'
+    | 'cadastro_incompleto'
+    | 'sem_termo'
+    | 'pediu_cartilha';
 };
 
 const PACIENTES: PacienteFicticia[] = [
@@ -152,7 +159,32 @@ const PACIENTES: PacienteFicticia[] = [
     criadaHaDias: 0,
     extra: 'sem_termo',
   },
+  {
+    final: '10',
+    nomeCompleto: 'Sônia Ramos',
+    apelido: 'Sônia',
+    prontuario: '000512-3',
+    criadaHaDias: 4,
+    // Wrote CARTILHA in the middle of the triage: got the PDF again and the same question.
+    triagem: {
+      diasAtras: 3,
+      dt: '5',
+      problemas: [[1], [], [1], [], []],
+      outros: null,
+      gad7: [1, 1, 1, 0, 1, 1, 0],
+      phq9: [1, 1, 0, 1, 0, 1, 0, 0, 0],
+    },
+    extra: 'pediu_cartilha',
+  },
 ];
+
+const NOME_CARTILHA_TESTE = 'cartilha-de-teste.pdf';
+const TERMO_DE_TESTE = {
+  versao: 'teste-1',
+  texto:
+    'TERMO DE TESTE (troque pelo termo do hospital em Configurações). Esta conversa é um primeiro contato com a equipe de psicologia do hospital e não substitui a avaliação de um psicólogo. As mensagens passam pelo WhatsApp (Meta) e ficam guardadas para a equipe de psicologia fazer a triagem e o acompanhamento. Você pode pedir para apagar seus dados escrevendo "apagar meus dados" e receber a cartilha de novo escrevendo CARTILHA. Você aceita?',
+  referenciaTermoCompleto: 'pedir na recepção da psicologia (teste)',
+};
 
 const telefoneDe = (final: string) => `5500900000${final}`;
 
@@ -215,16 +247,12 @@ async function prepararConfiguracao(ctx: MutationCtx, organizationId: string, ag
     }
   }
 
-  let termo = await ctx.db
-    .query('termosConsentimento')
-    .withIndex('by_publicadoEm')
-    .order('desc')
-    .first();
-  if (!termo) {
+  // Test term of THIS hospital (terms are per hospital), unless it already has its own.
+  let termo = await termoAtual(ctx, organizationId);
+  if (termo?.organizationId !== organizationId) {
     const id = await ctx.db.insert('termosConsentimento', {
-      versao: 'rascunho-1',
-      texto:
-        'RASCUNHO para teste: este atendimento guarda suas mensagens para a equipe de psicologia do hospital. Você pode pedir para apagar seus dados a qualquer momento escrevendo "apagar meus dados". Você aceita?',
+      organizationId,
+      ...TERMO_DE_TESTE,
       publicadoEm: agora - 60 * DIA,
     });
     termo = await ctx.db.get('termosConsentimento', id);
@@ -262,8 +290,11 @@ async function criarPaciente(
 ) {
   const telefone = telefoneDe(ficticia.final);
   const criadaEm = agora - ficticia.criadaHaDias * DIA - 3 * 60 * 60 * 1000;
+  // Every one of them got the welcome and the guide with the term in the first conversation
+  // (not in the history: nothing is stored before consent).
+  const primeiraConversa = { boasVindasEnviadasEm: criadaEm, cartilhaEnviadaEm: criadaEm };
   if (ficticia.extra === 'sem_termo') {
-    await ctx.db.insert('pacientes', { telefone, organizationId, criadaEm });
+    await ctx.db.insert('pacientes', { telefone, organizationId, criadaEm, ...primeiraConversa });
     return;
   }
 
@@ -272,6 +303,7 @@ async function criarPaciente(
     telefone,
     organizationId,
     criadaEm,
+    ...primeiraConversa,
     consentimento: { versaoTermo: termo.versao, aceitoEm: criadaEm + 60_000 },
     nomeCompleto: ficticia.nomeCompleto,
     ...(incompleto
@@ -298,7 +330,7 @@ async function criarPaciente(
   await conversa.paciente(ficticia.prontuario ?? 'não sei', (momento += 60_000));
 
   if (ficticia.triagem) {
-    await criarTriagem(ctx, {
+    const triagemCriada = await criarTriagem(ctx, {
       pacienteId,
       organizationId,
       protocolo,
@@ -308,6 +340,12 @@ async function criarPaciente(
       conversa,
       agora,
     });
+    if (ficticia.extra === 'pediu_cartilha') {
+      // Next day she asked for the guide again: the PDF, and no wrong answer counted.
+      const em = triagemCriada.em + DIA;
+      await conversa.paciente('Cartilha', em);
+      await conversa.robo(`[Documento] Cartilha da paciente (${NOME_CARTILHA_TESTE})`, em + 5_000);
+    }
   }
 
   if (ficticia.extra === 'palavra_de_risco') {
@@ -352,10 +390,7 @@ async function criarPaciente(
     await conversa.paciente('não sei responder isso', em + 120_000);
     await conversa.robo(textoDaEtapa(protocolo, 0, configuracao, naoEntendi, true), em + 125_000);
     await conversa.paciente('posso falar com alguém?', em + 180_000);
-    await conversa.robo(
-      'Não consegui entender suas respostas. Alguém da equipe vai continuar a conversa com você por aqui.',
-      em + 185_000
-    );
+    await conversa.robo(MENSAGEM_EQUIPE_VAI_AJUDAR, em + 185_000);
     await ctx.db.insert('alertasPaciente', {
       pacienteId,
       organizationId,
@@ -512,6 +547,81 @@ async function criarTriagem(
     await colocarNaFila(ctx, dados.pacienteId, prioridade);
   }
   return { id, resultados, em: momento };
+}
+
+// ---------------------------------------------------------------------------
+// Test guide (PDF) of the hospital
+// ---------------------------------------------------------------------------
+
+/**
+ * Stores a one-page test PDF as the hospital's guide, unless it already has one (a real PDF
+ * uploaded by the team is never replaced). Run by `pnpm run demo:pacientes` before the patients.
+ */
+export const criarCartilhaDeTeste = internalAction({
+  args: { hospital: v.optional(v.string()) },
+  returns: v.object({ criada: v.boolean() }),
+  handler: async (ctx, args): Promise<{ criada: boolean }> => {
+    const simulado: boolean = await ctx.runQuery(internal.canal.estaEmModoSimulado, {});
+    if (!simulado) {
+      throw new ConvexError('O WhatsApp real está ligado: a cartilha de teste não é criada.');
+    }
+    const storageId = await ctx.storage.store(
+      new Blob([pdfDeTeste()], { type: 'application/pdf' })
+    );
+    const criada: boolean = await ctx.runMutation(internal.demonstracao.registrarCartilhaDeTeste, {
+      hospital: args.hospital,
+      storageId,
+    });
+    return { criada };
+  },
+});
+
+export const registrarCartilhaDeTeste = internalMutation({
+  args: { hospital: v.optional(v.string()), storageId: v.id('_storage') },
+  returns: v.boolean(),
+  handler: async (ctx, args) => {
+    const hospital = await escolherHospital(ctx, args.hospital);
+    if (await cartilhaDoHospital(ctx, hospital._id)) {
+      await ctx.storage.delete(args.storageId);
+      return false;
+    }
+    const arquivo = await ctx.db.system.get('_storage', args.storageId);
+    await ctx.db.insert('cartilhasHospital', {
+      organizationId: hospital._id,
+      storageId: args.storageId,
+      nomeArquivo: NOME_CARTILHA_TESTE,
+      tamanho: arquivo?.size ?? 0,
+      publicadaEm: Date.now(),
+    });
+    return true;
+  },
+});
+
+/** A valid one-page PDF ("Cartilha da paciente - TESTE"), built by hand (ASCII only). */
+function pdfDeTeste() {
+  const linhas = [
+    'BT /F1 20 Tf 72 760 Td (Cartilha da paciente - TESTE) Tj ET',
+    'BT /F1 12 Tf 72 730 Td (Arquivo de teste da demonstracao do Olhar Humano.) Tj ET',
+    'BT /F1 12 Tf 72 712 Td (Troque pelo PDF do hospital em Configuracoes.) Tj ET',
+  ].join('\n');
+  const objetos = [
+    '<< /Type /Catalog /Pages 2 0 R >>',
+    '<< /Type /Pages /Kids [3 0 R] /Count 1 >>',
+    '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Contents 4 0 R /Resources << /Font << /F1 5 0 R >> >> >>',
+    `<< /Length ${linhas.length} >>\nstream\n${linhas}\nendstream`,
+    '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>',
+  ];
+  let pdf = '%PDF-1.4\n';
+  const posicoes: number[] = [];
+  objetos.forEach((objeto, indice) => {
+    posicoes.push(pdf.length);
+    pdf += `${indice + 1} 0 obj\n${objeto}\nendobj\n`;
+  });
+  const inicioXref = pdf.length;
+  pdf += `xref\n0 ${objetos.length + 1}\n0000000000 65535 f \n`;
+  pdf += posicoes.map((posicao) => `${String(posicao).padStart(10, '0')} 00000 n \n`).join('');
+  pdf += `trailer\n<< /Size ${objetos.length + 1} /Root 1 0 R >>\nstartxref\n${inicioXref}\n%%EOF\n`;
+  return pdf;
 }
 
 function dadosDoProtocolo(protocolo: Doc<'protocolosTriagem'>) {
