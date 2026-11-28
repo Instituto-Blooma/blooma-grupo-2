@@ -33,6 +33,14 @@ export const mensagemSaidaValidator = v.union(
     url: v.string(),
     legenda: v.optional(v.string()),
     nomeArquivo: v.optional(v.string()),
+  }),
+  // The hospital's patient guide (PDF in Convex storage), sent by WhatsApp media ID, never a link.
+  // Resolved when it is delivered, so a pending message always sends the current file.
+  v.object({
+    tipo: v.literal('cartilha'),
+    organizationId: v.string(),
+    legenda: v.string(),
+    nomeArquivo: v.string(),
   })
 );
 
@@ -125,6 +133,11 @@ const schema = defineSchema({
     consentimento: v.optional(v.object({ versaoTermo: v.string(), aceitoEm: v.number() })),
     exclusaoPedidaEm: v.optional(v.number()),
     criadaEm: v.number(),
+    // Only *when*, never content: kept before consent so the first conversation is not repeated.
+    /** Welcome message of the first conversation was sent. */
+    boasVindasEnviadasEm: v.optional(v.number()),
+    /** The hospital's guide (cartilha) was sent to her once; she gets it again only by asking. */
+    cartilhaEnviadaEm: v.optional(v.number()),
 
     // Sign-up after consent, asked by the bot (owned by convex/triagem.ts). The team can fix it.
     nomeCompleto: v.optional(v.string()),
@@ -224,6 +237,19 @@ const schema = defineSchema({
     tipo: v.union(v.literal('assumiu'), v.literal('concluiu')),
     em: v.number(),
   }).index('by_pacienteId_and_em', ['pacienteId', 'em']),
+
+  // Patient guide (cartilha) of each hospital: one PDF in Convex storage, no public link.
+  // WhatsApp media IDs expire after 30 days, so the file is uploaded to Meta again when needed.
+  cartilhasHospital: defineTable({
+    organizationId: v.string(),
+    storageId: v.id('_storage'),
+    nomeArquivo: v.string(),
+    tamanho: v.number(),
+    publicadaEm: v.number(),
+    publicadaPor: v.id('users'),
+    mediaIdMeta: v.optional(v.string()),
+    mediaEnviadaEm: v.optional(v.number()),
+  }).index('by_organizationId', ['organizationId']),
 
   // Entry triage protocol versions: DT, GAD-7 and PHQ-9 as data (convex/lib/protocolo.ts).
   // The most recent one is used for new triages.

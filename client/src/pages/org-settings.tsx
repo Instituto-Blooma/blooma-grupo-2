@@ -1,7 +1,7 @@
-import { useState, type FormEvent, type ReactNode } from 'react';
+import { useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { usePermission } from '@djpanda/convex-tenants/react';
 import { useMutation, useQuery } from 'convex/react';
-import { MailPlus, RotateCw, Trash2, X } from 'lucide-react';
+import { FileText, MailPlus, RotateCw, Trash2, Upload, X } from 'lucide-react';
 import { toast } from 'sonner';
 import { AppShell, type Hospital } from '@/components/equipe/app-shell';
 import { data, dataHora, mensagemDeErro } from '@/components/equipe/formato';
@@ -12,6 +12,7 @@ import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
 import type { FunctionReturnType } from 'convex/server';
 import { api } from '../../../convex/_generated/api';
+import type { Id } from '../../../convex/_generated/dataModel';
 
 type Papel = 'admin' | 'member';
 
@@ -339,6 +340,12 @@ function Configuracoes({ hospital }: { hospital: Hospital }) {
           Como a triagem pelo WhatsApp está montada para o {hospital.nome}.
         </p>
       </div>
+      {dados && !dados.cartilha && !dados.temCartilhaDeReserva ? (
+        <p className="rounded-md border border-laranja-claro bg-pessego px-4 py-3 text-sm font-medium text-laranja-escuro">
+          Falta a cartilha da paciente. Sem ela, o robô manda o termo sem a cartilha e, se a
+          paciente pedir, responde que a cartilha ainda não está disponível.
+        </p>
+      ) : null}
       <div className="grid gap-6 md:grid-cols-2">
         <NomeDoHospital key={hospital.nome} hospital={hospital} />
         <Bloco titulo="WhatsApp">
@@ -356,6 +363,14 @@ function Configuracoes({ hospital }: { hospital: Hospital }) {
             'O hospital ainda não tem código no WhatsApp.'
           )}
         </Bloco>
+        {dados ? (
+          <CartilhaDaPaciente
+            hospital={hospital}
+            cartilha={dados.cartilha}
+            temReserva={dados.temCartilhaDeReserva}
+            podeEditar={dados.podeEditar}
+          />
+        ) : null}
         <Bloco titulo="Escalas da triagem de entrada">
           {dados === undefined ? (
             'Carregando...'
@@ -476,6 +491,125 @@ function NomeDoHospital({ hospital }: { hospital: Hospital }) {
     </Bloco>
   );
 }
+
+type DadosConfiguracoes = FunctionReturnType<typeof api.equipe.configuracoes>;
+
+/** The patient guide PDF: sent once with the consent term, and again when she writes CARTILHA. */
+function CartilhaDaPaciente({
+  hospital,
+  cartilha,
+  temReserva,
+  podeEditar,
+}: {
+  hospital: Hospital;
+  cartilha: DadosConfiguracoes['cartilha'];
+  temReserva: boolean;
+  podeEditar: boolean;
+}) {
+  const gerarEndereco = useMutation(api.files.generateUploadUrl);
+  const salvar = useMutation(api.cartilha.salvarCartilha);
+  const entrada = useRef<HTMLInputElement>(null);
+  const [enviando, setEnviando] = useState(false);
+
+  const subir = async (arquivo: File) => {
+    const ehPdf = arquivo.type === 'application/pdf' || /\.pdf$/i.test(arquivo.name);
+    if (!ehPdf) {
+      toast.error('A cartilha precisa ser um arquivo PDF.');
+      return;
+    }
+    if (arquivo.size > MAX_TAMANHO_CARTILHA) {
+      toast.error('O PDF passa de 10 MB. Diminua o arquivo e tente de novo.');
+      return;
+    }
+    setEnviando(true);
+    try {
+      const endereco = await gerarEndereco();
+      const resposta = await fetch(endereco, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/pdf' },
+        body: arquivo,
+      });
+      if (!resposta.ok) throw new Error('upload');
+      const { storageId } = (await resposta.json()) as { storageId: string };
+      const { erro } = await salvar({
+        organizationId: hospital.organizationId,
+        storageId: storageId as Id<'_storage'>,
+        nomeArquivo: arquivo.name,
+      });
+      if (erro) toast.error(erro);
+      else toast.success('Cartilha salva. As próximas pacientes vão receber este PDF.');
+    } catch (erro) {
+      toast.error(
+        erro instanceof Error && erro.message === 'upload'
+          ? 'Não consegui enviar o arquivo. Tente de novo.'
+          : mensagemDeErro(erro)
+      );
+    } finally {
+      setEnviando(false);
+      if (entrada.current) entrada.current.value = '';
+    }
+  };
+
+  return (
+    <Bloco titulo="Cartilha da paciente">
+      <p className="text-muted-foreground">
+        PDF que o robô manda uma vez, junto com o termo, na primeira conversa. Depois, ela recebe de
+        novo quando escrever CARTILHA. Não tem link público.
+      </p>
+      {cartilha ? (
+        <p className="flex items-start gap-2 rounded-md border p-3">
+          <FileText className="mt-0.5 h-4 w-4 shrink-0 text-muted-foreground" aria-hidden />
+          <span>
+            <span className="font-medium">{cartilha.nomeArquivo}</span>
+            <br />
+            <span className="text-muted-foreground">
+              Valendo desde {dataHora(cartilha.publicadaEm)} ·{' '}
+              {(cartilha.tamanho / (1024 * 1024)).toFixed(1).replace('.', ',')} MB
+            </span>
+          </span>
+        </p>
+      ) : (
+        <p className="rounded-md bg-pessego px-3 py-2 text-laranja-escuro">
+          {temReserva
+            ? 'Nenhum PDF enviado: por enquanto o robô usa o link de reserva da cartilha.'
+            : 'Falta a cartilha da paciente.'}
+        </p>
+      )}
+      {podeEditar ? (
+        <>
+          <input
+            ref={entrada}
+            type="file"
+            accept="application/pdf,.pdf"
+            className="hidden"
+            onChange={(evento) => {
+              const arquivo = evento.target.files?.[0];
+              if (arquivo) void subir(arquivo);
+            }}
+          />
+          <Button
+            type="button"
+            variant="outline"
+            disabled={enviando}
+            onClick={() => entrada.current?.click()}
+          >
+            <Upload className="h-4 w-4" aria-hidden />
+            {enviando ? 'Enviando...' : cartilha ? 'Trocar PDF' : 'Subir PDF'}
+          </Button>
+          <p className="text-xs text-muted-foreground">
+            Só PDF, até 10 MB. Trocar o PDF não manda a cartilha de novo para quem já recebeu.
+          </p>
+        </>
+      ) : (
+        <p className="text-xs text-muted-foreground">
+          Só a pessoa responsável pela equipe pode trocar a cartilha.
+        </p>
+      )}
+    </Bloco>
+  );
+}
+
+const MAX_TAMANHO_CARTILHA = 10 * 1024 * 1024;
 
 function Bloco({ titulo, children }: { titulo: string; children: ReactNode }) {
   return (

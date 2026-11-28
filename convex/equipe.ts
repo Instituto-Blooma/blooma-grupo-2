@@ -31,6 +31,8 @@ import {
   temConsentimentoAtual,
 } from './pacientes';
 import { ultimoProtocolo } from './triagem';
+import { cartilhaDoHospital } from './cartilha';
+import { cartilhaDeReserva } from './canal';
 import { acimaDoCorte, faixaDaNota } from './lib/protocolo';
 
 const MAX_TEXTO_MENSAGEM = 3000;
@@ -597,17 +599,19 @@ export const configuracoes = query({
   args: { organizationId: v.string() },
   handler: async (ctx, args) => {
     const userId = await requireMembroDoHospital(ctx, args.organizationId);
-    const [hospital, protocolo, termo, palavras, configuracao, podeEditar] = await Promise.all([
-      ctx.db
-        .query('hospitais')
-        .withIndex('by_organizationId', (q) => q.eq('organizationId', args.organizationId))
-        .unique(),
-      ultimoProtocolo(ctx),
-      ctx.db.query('termosConsentimento').withIndex('by_publicadoEm').order('desc').first(),
-      ctx.db.query('palavrasDeRisco').take(MAX_PALAVRAS_MOSTRADAS + 1),
-      configuracaoDoHospital(ctx, args.organizationId),
-      podeGerenciarHospital(ctx, userId, args.organizationId),
-    ]);
+    const [hospital, protocolo, termo, palavras, configuracao, podeEditar, cartilha] =
+      await Promise.all([
+        ctx.db
+          .query('hospitais')
+          .withIndex('by_organizationId', (q) => q.eq('organizationId', args.organizationId))
+          .unique(),
+        ultimoProtocolo(ctx),
+        ctx.db.query('termosConsentimento').withIndex('by_publicadoEm').order('desc').first(),
+        ctx.db.query('palavrasDeRisco').take(MAX_PALAVRAS_MOSTRADAS + 1),
+        configuracaoDoHospital(ctx, args.organizationId),
+        podeGerenciarHospital(ctx, userId, args.organizationId),
+        cartilhaDoHospital(ctx, args.organizationId),
+      ]);
     const contar = (escala: 'dt' | 'gad7' | 'phq9') =>
       protocolo?.etapas.filter((etapa) => etapa.escala === escala).length ?? 0;
     return {
@@ -628,6 +632,15 @@ export const configuracoes = query({
       padroes: CONFIGURACAO_PADRAO,
       podeEditar,
       termo: termo ? { versao: termo.versao, publicadoEm: termo.publicadoEm } : null,
+      cartilha: cartilha
+        ? {
+            nomeArquivo: cartilha.nomeArquivo,
+            tamanho: cartilha.tamanho,
+            publicadaEm: cartilha.publicadaEm,
+          }
+        : null,
+      /** CANAL_CARTILHA_URL is set: used while no PDF was uploaded. */
+      temCartilhaDeReserva: cartilhaDeReserva('Cartilha') !== null,
       palavrasDeRisco: {
         total: Math.min(palavras.length, MAX_PALAVRAS_MOSTRADAS),
         mais: palavras.length > MAX_PALAVRAS_MOSTRADAS,
@@ -636,7 +649,7 @@ export const configuracoes = query({
   },
 });
 
-async function podeGerenciarHospital(
+export async function podeGerenciarHospital(
   ctx: QueryCtx | MutationCtx,
   userId: Id<'users'>,
   organizationId: string

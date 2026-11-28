@@ -17,8 +17,13 @@
  *   reply window is closed (default `nova_mensagem_equipe`, `pt_BR`)
  * - CANAL_TOLERAR_ERRO_DIGITACAO — `true` accepts a small typo in a typed option name.
  *   Off by default: for the scales only the option number or the exact name counts.
- * - CANAL_CARTILHA_URL, CANAL_CARTILHA_NOME — public link (and file name) of the guide on how to
- *   use the service, sent again when the patient gets the same question wrong 3 times.
+ * - CANAL_CARTILHA_URL, CANAL_CARTILHA_NOME — BACKUP only: public link (and file name) of the
+ *   patient guide, used while the hospital has not uploaded its PDF on Configurações.
+ *
+ * Patient guide (cartilha): the hospital's PDF is uploaded to Meta (POST /<PHONE_NUMBER_ID>/media)
+ * and sent as a document by media ID, never by a public link. The ID is kept and uploaded again
+ * after ~25 days (Meta drops it after 30), when the PDF is replaced or when Meta refuses it.
+ * In simulated mode Meta is never called: the logs only say the guide would be sent.
  *
  * Privacy: patient text is written to the logs only in simulated mode.
  *
@@ -32,8 +37,10 @@ import {
   internalAction,
   internalMutation,
   internalQuery,
+  type ActionCtx,
   type MutationCtx,
 } from './_generated/server';
+import type { ArquivoCartilha } from './cartilha';
 import { normalizarTexto } from './lib/texto';
 import {
   receberMensagemDaPaciente,
@@ -57,7 +64,7 @@ export type MensagemRecebida = {
   opcaoEscolhida: string | null;
 };
 
-type MensagemSaida = Infer<typeof mensagemSaidaValidator>;
+export type MensagemSaida = Infer<typeof mensagemSaidaValidator>;
 type Pergunta = Infer<typeof perguntaValidator>;
 type OpcaoMenu = Infer<typeof opcaoMenuValidator>;
 
@@ -83,8 +90,10 @@ const JANELA_RESPOSTA_MS = 24 * 60 * 60 * 1000;
 const MAX_TENTATIVAS_ERRADAS = 3;
 const MENSAGEM_NAO_ENTENDI =
   'Não entendi sua resposta. Responda com o número ou o nome de uma das opções.';
-const MENSAGEM_EQUIPE_VAI_AJUDAR =
-  'Não consegui entender suas respostas. Alguém da equipe vai continuar a conversa com você por aqui.';
+export const MENSAGEM_EQUIPE_VAI_AJUDAR =
+  'Não consegui entender suas respostas. Alguém da equipe vai continuar a conversa com você por aqui.\n\nSe quiser rever a cartilha, é só escrever CARTILHA.';
+/** Meta keeps an uploaded file for 30 days; it is uploaded again a little before that. */
+const VALIDADE_MEDIA_MS = 25 * 24 * 60 * 60 * 1000;
 /**
  * Text of the approved notice template (WHATSAPP_TEMPLATE_AVISO), sent when the 24h window is
  * closed. WhatsApp sends the text registered at Meta, so the template there must have exactly
@@ -373,32 +382,39 @@ async function tratarRespostaErrada(
 
 /**
  * The bot gives up on a question (3 wrong answers in a row): tells the patient a person will
- * take over and sends the guide on how to use the service again (when CANAL_CARTILHA_URL is set).
- * The case then goes to the team queue (convex/triagem.ts).
+ * take over (and that she can ask for the guide by writing CARTILHA). The guide is not sent again
+ * by itself. The case then goes to the team queue (convex/triagem.ts).
  */
 async function encaminharParaEquipe(ctx: MutationCtx, telefone: string) {
-  const { cartilhaUrl, cartilhaNome } = configuracao();
-  const mensagens: MensagemSaida[] = [{ tipo: 'texto', texto: MENSAGEM_EQUIPE_VAI_AJUDAR }];
-  if (cartilhaUrl) {
-    const cartilha: MensagemSaida = {
-      tipo: 'midia',
-      midia: 'documento',
-      url: cartilhaUrl,
-      legenda: 'Cartilha: como usar o atendimento por aqui',
-      nomeArquivo: cartilhaNome,
-    };
-    try {
-      validarMensagem(cartilha);
-      mensagens.push(cartilha);
-    } catch {
-      // A wrong setting must not stop the patient's message from being handled.
-      console.error('[canal] CANAL_CARTILHA_URL inválida: cartilha não enviada');
-    }
-  }
-  await agendarEmSequenciaDoRobo(ctx, telefone, mensagens);
+  await agendarEmSequenciaDoRobo(ctx, telefone, [
+    { tipo: 'texto', texto: MENSAGEM_EQUIPE_VAI_AJUDAR },
+  ]);
   // The case goes to the team queue with the alert "o robô não entendeu".
   await registrarQueRoboNaoEntendeu(ctx, telefone);
   logarSimulado('[canal] conversa precisa da equipe', { telefone });
+}
+
+/**
+ * BACKUP guide (public link CANAL_CARTILHA_URL), for a hospital that has not uploaded its PDF.
+ * `null` when it is not set or not a valid link.
+ */
+export function cartilhaDeReserva(legenda: string): MensagemSaida | null {
+  const { cartilhaUrl, cartilhaNome } = configuracao();
+  if (!cartilhaUrl) return null;
+  const cartilha: MensagemSaida = {
+    tipo: 'midia',
+    midia: 'documento',
+    url: cartilhaUrl,
+    legenda,
+    nomeArquivo: cartilhaNome,
+  };
+  try {
+    validarMensagem(cartilha);
+    return cartilha;
+  } catch {
+    console.error('[canal] CANAL_CARTILHA_URL inválida: cartilha de reserva ignorada');
+    return null;
+  }
 }
 
 /** Robot messages that must arrive in this order; each is also kept in the conversation history. */
@@ -419,6 +435,19 @@ export const estaEmModoSimulado = internalQuery({
   args: {},
   returns: v.boolean(),
   handler: async () => configuracao().simulado,
+});
+
+/** The question with options waiting for her answer, or `null`. */
+export const perguntaEmAberto = internalQuery({
+  args: { telefone: v.string() },
+  returns: v.union(perguntaValidator, v.null()),
+  handler: async (ctx, args) => {
+    const conversa = await ctx.db
+      .query('canalConversas')
+      .withIndex('by_telefone', (q) => q.eq('telefone', args.telefone))
+      .unique();
+    return conversa?.perguntaAtual ?? null;
+  },
 });
 
 /** Whether the patient has a question with options waiting for her answer. */
@@ -631,6 +660,48 @@ export const enviarLista = internalMutation({
   },
 });
 
+/**
+ * Bot messages that must arrive in this order (e.g. welcome → guide → consent term, or guide →
+ * the open question again). A question at the end becomes the open question; asking the same
+ * question again keeps its wrong-answer count.
+ */
+export const enviarEmSequencia = internalMutation({
+  args: { telefone: v.string(), mensagens: v.array(mensagemSaidaValidator) },
+  returns: v.null(),
+  handler: async (ctx, args) => {
+    const telefone = validarTelefone(args.telefone);
+    const conversa = await buscarConversa(ctx, telefone);
+    const janelaAberta =
+      conversa !== null && Date.now() - conversa.ultimaMensagemPacienteEm < JANELA_RESPOSTA_MS;
+    if (!conversa || !janelaAberta) {
+      // Only happens if she has not written in 24h: each one waits for her next message.
+      for (const mensagem of args.mensagens) {
+        await enviarOuGuardar(ctx, telefone, mensagem);
+      }
+      return null;
+    }
+    for (const mensagem of args.mensagens) {
+      validarMensagem(mensagem);
+      await registrarMensagemEnviada(ctx, telefone, textoParaHistorico(mensagem), {
+        tipo: 'robo',
+      });
+    }
+    const ultima = args.mensagens.at(-1);
+    if (ultima && (ultima.tipo === 'botoes' || ultima.tipo === 'lista')) {
+      const mesma = JSON.stringify(conversa.perguntaAtual) === JSON.stringify(ultima);
+      await ctx.db.patch('canalConversas', conversa._id, {
+        perguntaAtual: ultima,
+        ...(mesma ? {} : { tentativasErradas: 0 }),
+      });
+    }
+    await ctx.scheduler.runAfter(0, internal.canal.entregarEmSequencia, {
+      telefone,
+      mensagens: args.mensagens,
+    });
+    return null;
+  },
+});
+
 /** Sends a document (PDF, etc.) or a video from a public link. */
 export const enviarMidia = internalMutation({
   args: {
@@ -721,23 +792,114 @@ async function agendarEntrega(
 export const entregar = internalAction({
   args: { telefone: v.string(), mensagem: mensagemSaidaValidator },
   returns: v.null(),
-  handler: async (_ctx, args) => {
-    await chamarCloudApi(args.telefone, conteudoWhatsApp(args.mensagem));
+  handler: async (ctx, args) => {
+    await entregarMensagem(ctx, args.telefone, args.mensagem);
     return null;
   },
 });
 
-/** Sends several messages one after the other, so they arrive in this order. */
+/**
+ * Sends several messages one after the other, so they arrive in this order. A guide that fails
+ * (e.g. Meta is down) does not stop the next messages: the consent term must still arrive.
+ */
 export const entregarEmSequencia = internalAction({
   args: { telefone: v.string(), mensagens: v.array(mensagemSaidaValidator) },
   returns: v.null(),
-  handler: async (_ctx, args) => {
+  handler: async (ctx, args) => {
     for (const mensagem of args.mensagens) {
-      await chamarCloudApi(args.telefone, conteudoWhatsApp(mensagem));
+      try {
+        await entregarMensagem(ctx, args.telefone, mensagem);
+      } catch (erro) {
+        if (mensagem.tipo !== 'cartilha') throw erro;
+        console.error('[canal] cartilha não enviada:', erro instanceof Error ? erro.message : erro);
+      }
     }
     return null;
   },
 });
+
+async function entregarMensagem(ctx: ActionCtx, telefone: string, mensagem: MensagemSaida) {
+  if (mensagem.tipo === 'cartilha') {
+    await entregarCartilha(ctx, telefone, mensagem);
+    return;
+  }
+  await chamarCloudApi(telefone, conteudoWhatsApp(mensagem));
+}
+
+/** The hospital's PDF as a WhatsApp document, by media ID (uploaded to Meta when needed). */
+async function entregarCartilha(
+  ctx: ActionCtx,
+  telefone: string,
+  mensagem: Extract<MensagemSaida, { tipo: 'cartilha' }>
+) {
+  const arquivo: ArquivoCartilha | null = await ctx.runQuery(internal.cartilha.arquivoParaEnvio, {
+    organizationId: mensagem.organizationId,
+  });
+  if (!arquivo) {
+    console.warn('[canal] a cartilha do hospital foi removida: nada enviado');
+    return;
+  }
+  const documento = (mediaId: string) => ({
+    type: 'document',
+    document: { id: mediaId, caption: mensagem.legenda, filename: arquivo.nomeArquivo },
+  });
+  if (configuracao().simulado) {
+    console.log(
+      '[canal:simulado] enviaria a cartilha do hospital (PDF, sem chamar a Meta)',
+      JSON.stringify({ to: telefone, ...documento('<media id da Meta>') })
+    );
+    return;
+  }
+  const recente =
+    arquivo.mediaEnviadaEm !== null && Date.now() - arquivo.mediaEnviadaEm < VALIDADE_MEDIA_MS;
+  if (recente && arquivo.mediaIdMeta) {
+    try {
+      await chamarCloudApi(telefone, documento(arquivo.mediaIdMeta));
+      return;
+    } catch {
+      console.warn('[canal] a Meta recusou o media ID da cartilha: o PDF vai ser enviado de novo');
+    }
+  }
+  const mediaId = await subirCartilhaNaMeta(ctx, arquivo);
+  await chamarCloudApi(telefone, documento(mediaId));
+}
+
+/** POST /<PHONE_NUMBER_ID>/media with the PDF from Convex storage; keeps the returned ID. */
+async function subirCartilhaNaMeta(ctx: ActionCtx, arquivo: ArquivoCartilha) {
+  const config = configuracao();
+  const conteudo = await ctx.storage.get(arquivo.storageId);
+  if (!conteudo) {
+    throw new Error('Guide PDF missing from storage');
+  }
+  const formulario = new FormData();
+  formulario.append('messaging_product', 'whatsapp');
+  formulario.append('type', 'application/pdf');
+  formulario.append('file', new Blob([conteudo], { type: 'application/pdf' }), arquivo.nomeArquivo);
+  const response = await fetch(
+    `https://graph.facebook.com/${config.apiVersion}/${config.phoneNumberId}/media`,
+    {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${config.token}` },
+      body: formulario,
+    }
+  );
+  if (!response.ok) {
+    const body = await response.text();
+    throw new Error(`Failed to upload the guide to WhatsApp: ${response.status} ${body}`);
+  }
+  const corpo: unknown = await response.json();
+  const mediaId = isRecord(corpo) ? textoOu(corpo.id) : undefined;
+  if (!mediaId) {
+    throw new Error('WhatsApp media upload returned no id');
+  }
+  await ctx.runMutation(internal.cartilha.guardarMediaId, {
+    cartilhaId: arquivo.cartilhaId,
+    storageId: arquivo.storageId,
+    mediaIdMeta: mediaId,
+    mediaEnviadaEm: Date.now(),
+  });
+  return mediaId;
+}
 
 /** Readable version of an outgoing message for the conversation history on the site. */
 function textoParaHistorico(mensagem: MensagemSaida): string {
@@ -751,6 +913,8 @@ function textoParaHistorico(mensagem: MensagemSaida): string {
       const jaListadas = mensagem.texto.endsWith(numeradas.join('\n'));
       return jaListadas ? mensagem.texto : [mensagem.texto, ...numeradas].join('\n');
     }
+    case 'cartilha':
+      return `[Documento] Cartilha da paciente (${mensagem.nomeArquivo})`;
     case 'midia': {
       const rotulo = mensagem.midia === 'documento' ? 'Documento' : 'Vídeo';
       const detalhe = mensagem.legenda ?? mensagem.nomeArquivo ?? mensagem.url;
@@ -773,7 +937,9 @@ export const entregarAviso = internalAction({
 });
 
 /** Converts a provider-neutral message into the Cloud API `messages` payload fields. */
-function conteudoWhatsApp(mensagem: MensagemSaida): Record<string, unknown> {
+function conteudoWhatsApp(
+  mensagem: Exclude<MensagemSaida, { tipo: 'cartilha' }>
+): Record<string, unknown> {
   switch (mensagem.tipo) {
     case 'texto':
       return { type: 'text', text: { body: mensagem.texto, preview_url: false } };
@@ -892,6 +1058,9 @@ function validarMensagem(mensagem: MensagemSaida) {
           );
         }
       }
+      return;
+    case 'cartilha':
+      exigirTexto(mensagem.legenda, LIMITES.legenda, 'A legenda da cartilha');
       return;
     case 'midia': {
       let url: URL;

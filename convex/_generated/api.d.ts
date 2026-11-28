@@ -11,6 +11,7 @@
 import type * as auth from "../auth.js";
 import type * as authz from "../authz.js";
 import type * as canal from "../canal.js";
+import type * as cartilha from "../cartilha.js";
 import type * as collab from "../collab.js";
 import type * as crons from "../crons.js";
 import type * as demonstracao from "../demonstracao.js";
@@ -56,6 +57,7 @@ declare const fullApi: ApiFromModules<{
   auth: typeof auth;
   authz: typeof authz;
   canal: typeof canal;
+  cartilha: typeof cartilha;
   collab: typeof collab;
   crons: typeof crons;
   demonstracao: typeof demonstracao;
