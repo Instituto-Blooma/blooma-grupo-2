@@ -465,7 +465,10 @@ async function criarTriagem(
 
   const resultados = calcularResultados(respostas, !aplicarGadPhq);
   const prioridade = definirPrioridadeTriagem(resultados, configuracao.cortes, configuracao.regra);
-  await conversa.robo(mensagemFinalDoCheckin(resultados.riscoPhq9), momento);
+  await conversa.robo(
+    mensagemFinalDoCheckin(resultados.riscoPhq9, configuracao.mensagemFinal),
+    momento
+  );
   const id = await ctx.db.insert('checkins', {
     ...dadosDoProtocolo(protocolo),
     pacienteId: dados.pacienteId,

@@ -28,6 +28,26 @@ export const MENSAGEM_LIVRE_PADRAO = [
   'Se você está em perigo, ligue 188 (CVV) ou 192 (SAMU).',
 ].join('\n');
 
+/**
+ * First message of the first conversation (before the guide and the consent term). The
+ * psychologists asked to make clear it is a first contact that does not replace an assessment.
+ * No promise of when the team will answer.
+ */
+export const BOAS_VINDAS_PADRAO = [
+  'Olá! Aqui é a equipe de psicologia do hospital.',
+  '',
+  'Esta conversa é um primeiro contato com a equipe de psicologia e não substitui a avaliação de um psicólogo.',
+  '',
+  'Antes de começar, leia com calma as próximas mensagens.',
+].join('\n');
+
+/** Closing message of the triage (CVV 188 / SAMU 192 are added after a risk answer). */
+export const MENSAGEM_FINAL_PADRAO = [
+  'Obrigado por responder! A equipe de psicologia do hospital vai ver suas respostas.',
+  '',
+  'Lembrando: esta conversa foi um primeiro contato com a equipe de psicologia e não substitui a avaliação de um psicólogo.',
+].join('\n');
+
 /** Cut-off scores: at or above the cut-off the scale is "above the cut". */
 export const cortesValidator = v.object({
   dt: v.number(),
@@ -56,6 +76,8 @@ export const regraValidator = v.object({
 export type Regra = Infer<typeof regraValidator>;
 
 export type ConfiguracaoTriagem = {
+  boasVindas: string;
+  mensagemFinal: string;
   explicacaoListaProblemas: string;
   mensagemLivre: string;
   cortes: Cortes;
@@ -67,6 +89,8 @@ export type ConfiguracaoTriagem = {
 };
 
 export const CONFIGURACAO_PADRAO: ConfiguracaoTriagem = {
+  boasVindas: BOAS_VINDAS_PADRAO,
+  mensagemFinal: MENSAGEM_FINAL_PADRAO,
   explicacaoListaProblemas: EXPLICACAO_LISTA_PROBLEMAS_PADRAO,
   mensagemLivre: MENSAGEM_LIVRE_PADRAO,
   // DT: cut-off 4 from the manual. GAD-7 and PHQ-9: 10 (moderate band), to be confirmed.
@@ -95,6 +119,8 @@ export async function configuracaoDoHospital(
 ): Promise<ConfiguracaoTriagem> {
   const salva = await buscarConfiguracao(ctx, organizationId);
   return {
+    boasVindas: salva?.boasVindas ?? CONFIGURACAO_PADRAO.boasVindas,
+    mensagemFinal: salva?.mensagemFinal ?? CONFIGURACAO_PADRAO.mensagemFinal,
     explicacaoListaProblemas:
       salva?.explicacaoListaProblemas ?? CONFIGURACAO_PADRAO.explicacaoListaProblemas,
     mensagemLivre: salva?.mensagemLivre ?? CONFIGURACAO_PADRAO.mensagemLivre,

@@ -55,8 +55,6 @@ const PERGUNTA_APELIDO = 'Obrigado! E como você gosta de ser chamada?';
 const PERGUNTA_PRONTUARIO =
   'Qual é o número do seu prontuário no hospital? Ele aparece na carteirinha ou nos papéis do hospital. Se não souber, responda NÃO SEI.';
 const PEDIR_TEXTO = 'Não consegui ler sua resposta. Por favor, escreva com letras.';
-const MENSAGEM_FIM_CHECKIN =
-  'Obrigado por responder! A equipe de psicologia do hospital vai ver suas respostas.';
 /** The fixed reply is not sent while the team is talking to her (message in the last 24h). */
 const JANELA_CONVERSA_EQUIPE_MS = 24 * 60 * 60 * 1000;
 const MENSAGENS_OLHADAS = 30;
@@ -316,9 +314,9 @@ export function textoDaEtapa(
   return partes.join('\n');
 }
 
-/** Closing message of the triage (with CVV/SAMU after a risk answer). */
-export function mensagemFinalDoCheckin(teveRisco: boolean) {
-  return teveRisco ? `${MENSAGEM_FIM_CHECKIN}\n\n${MENSAGEM_CRISE}` : MENSAGEM_FIM_CHECKIN;
+/** Closing message of the triage (editable on Configurações), with CVV/SAMU after a risk answer. */
+export function mensagemFinalDoCheckin(teveRisco: boolean, mensagemFinal: string) {
+  return teveRisco ? `${mensagemFinal}\n\n${MENSAGEM_CRISE}` : mensagemFinal;
 }
 
 async function enviarEtapa(
@@ -633,7 +631,11 @@ async function concluirTriagem(
   } else {
     await colocarNaFila(ctx, paciente._id, prioridade);
   }
-  await enviarTexto(ctx, paciente.telefone, mensagemFinalDoCheckin(resultados.riscoPhq9));
+  await enviarTexto(
+    ctx,
+    paciente.telefone,
+    mensagemFinalDoCheckin(resultados.riscoPhq9, configuracao.mensagemFinal)
+  );
 }
 
 async function interromperCheckin(

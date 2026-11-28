@@ -264,6 +264,8 @@ const schema = defineSchema({
   // defaults of convex/lib/configuracaoTriagem.ts.
   configuracoesHospital: defineTable({
     organizationId: v.string(),
+    boasVindas: v.optional(v.string()),
+    mensagemFinal: v.optional(v.string()),
     explicacaoListaProblemas: v.optional(v.string()),
     mensagemLivre: v.optional(v.string()),
     cortes: v.optional(cortesValidator),

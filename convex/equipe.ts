@@ -661,6 +661,8 @@ export async function podeGerenciarHospital(
 export const salvarConfiguracoes = mutation({
   args: {
     organizationId: v.string(),
+    boasVindas: v.optional(v.string()),
+    mensagemFinal: v.optional(v.string()),
     explicacaoListaProblemas: v.optional(v.string()),
     mensagemLivre: v.optional(v.string()),
     cortes: v.optional(cortesValidator),
@@ -675,6 +677,19 @@ export const salvarConfiguracoes = mutation({
       throw new ConvexError('Só a pessoa responsável pela equipe pode mudar as configurações.');
     }
     const mudancas: Partial<Doc<'configuracoesHospital'>> = {};
+    const textos = [
+      ['boasVindas', 'A mensagem de boas-vindas'],
+      ['mensagemFinal', 'A mensagem final da triagem'],
+    ] as const;
+    for (const [campo, nome] of textos) {
+      const valor = args[campo];
+      if (valor === undefined) continue;
+      const texto = valor.trim();
+      if (!texto || texto.length > MAX_TEXTO_CONFIGURACAO) {
+        throw new ConvexError(`${nome} precisa ter de 1 a ${MAX_TEXTO_CONFIGURACAO} letras.`);
+      }
+      mudancas[campo] = texto;
+    }
     if (args.explicacaoListaProblemas !== undefined) {
       const texto = args.explicacaoListaProblemas.trim();
       if (!texto || texto.length > MAX_TEXTO_CONFIGURACAO) {

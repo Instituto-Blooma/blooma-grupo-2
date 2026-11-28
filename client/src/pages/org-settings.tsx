@@ -392,6 +392,24 @@ function Configuracoes({ hospital }: { hospital: Hospital }) {
           )}
         </Bloco>
         <TextoConfiguravel
+          key={`boas-vindas-${dados?.configuracao.boasVindas ?? ''}`}
+          hospital={hospital}
+          campo="boasVindas"
+          titulo="Boas-vindas da primeira conversa"
+          descricao="Primeira mensagem do robô, antes da cartilha e do termo. Deixe claro que é um primeiro contato com a equipe de psicologia e que não substitui a avaliação de um psicólogo. Não prometa prazo de retorno."
+          texto={dados?.configuracao.boasVindas ?? ''}
+          podeEditar={dados?.podeEditar ?? false}
+        />
+        <TextoConfiguravel
+          key={`final-${dados?.configuracao.mensagemFinal ?? ''}`}
+          hospital={hospital}
+          campo="mensagemFinal"
+          titulo="Mensagem final da triagem"
+          descricao="O robô manda este texto quando ela termina a triagem. Depois de uma resposta de risco, ele acrescenta os contatos do CVV (188) e do SAMU (192). Não prometa prazo de retorno."
+          texto={dados?.configuracao.mensagemFinal ?? ''}
+          podeEditar={dados?.podeEditar ?? false}
+        />
+        <TextoConfiguravel
           key={`explicacao-${dados?.configuracao.explicacaoListaProblemas ?? ''}`}
           hospital={hospital}
           campo="explicacaoListaProblemas"
@@ -641,7 +659,7 @@ function TextoConfiguravel({
   podeEditar,
 }: {
   hospital: Hospital;
-  campo: 'explicacaoListaProblemas' | 'mensagemLivre';
+  campo: 'boasVindas' | 'mensagemFinal' | 'explicacaoListaProblemas' | 'mensagemLivre';
   titulo: string;
   descricao: string;
   texto: string;
