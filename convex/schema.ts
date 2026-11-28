@@ -215,12 +215,14 @@ const schema = defineSchema({
     atualizadoEm: v.number(),
   }).index('by_userId', ['userId']),
 
-  // Notices for the team that need no case, e.g. "Fulana finished the check-in: low priority".
+  // Notices for the team that need no case, e.g. "Fulana finished the check-in: low priority",
+  // or "a patient asked for the guide but the hospital has not uploaded it" (no patient linked
+  // when she has not accepted the term yet).
   avisosEquipe: defineTable({
     organizationId: v.string(),
-    pacienteId: v.id('pacientes'),
-    checkinId: v.id('checkins'),
-    tipo: v.literal('checkin_prioridade_baixa'),
+    pacienteId: v.optional(v.id('pacientes')),
+    checkinId: v.optional(v.id('checkins')),
+    tipo: v.union(v.literal('checkin_prioridade_baixa'), v.literal('cartilha_indisponivel')),
     visto: v.boolean(),
     vistoPor: v.optional(v.id('users')),
     vistoEm: v.optional(v.number()),

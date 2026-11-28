@@ -319,13 +319,14 @@ export const registrarMensagemRecebida = internalMutation({
 
     // Every message reaches the product logic first — including answers that matched no option,
     // so a written request for help is never lost and can stop the question from repeating.
-    const { cancelarPergunta } = await entregarParaTriagem(ctx, {
+    const { cancelarPergunta, naoEraResposta } = await entregarParaTriagem(ctx, {
       telefone: args.telefone,
       texto: args.texto,
       opcaoEscolhida,
     });
 
-    if (pergunta && !respondeuPergunta) {
+    // A request such as CARTILHA was handled (and the question asked again): not a wrong answer.
+    if (pergunta && !respondeuPergunta && !naoEraResposta) {
       await tratarRespostaErrada(ctx, args.telefone, pergunta, cancelarPergunta);
     }
     return null;
@@ -336,6 +337,8 @@ export const registrarMensagemRecebida = internalMutation({
 export type ResultadoRecebimento = {
   /** Stop asking the open question (e.g. a crisis message or a request to delete data). */
   cancelarPergunta: boolean;
+  /** It was a request (e.g. CARTILHA), already answered: do not count it as a wrong answer. */
+  naoEraResposta?: boolean;
 };
 
 /**

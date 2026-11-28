@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Link } from '@tanstack/react-router';
+import { Link, useNavigate } from '@tanstack/react-router';
 import { useMutation, usePaginatedQuery } from 'convex/react';
 import { CheckCheck } from 'lucide-react';
 import { toast } from 'sonner';
@@ -32,6 +32,8 @@ function Avisos({ hospital }: { hospital: Hospital }) {
     { organizationId: hospital.organizationId, vistos: verVistos },
     { initialNumItems: POR_PAGINA }
   );
+  const navegar = useNavigate();
+  const irParaConfiguracoes = () => navegar({ to: '/settings/org' });
   const marcar = useMutation(api.equipe.marcarAvisoComoVisto);
   const marcarTodos = useMutation(api.equipe.marcarTodosOsAvisosComoVistos);
 
@@ -49,7 +51,8 @@ function Avisos({ hospital }: { hospital: Hospital }) {
         <h1 className="font-serif text-3xl sm:text-4xl">Avisos</h1>
         <p className="mt-2 max-w-2xl text-muted-foreground">
           Check-ins com prioridade baixa. Eles não abrem caso, porque não há nada a resolver, mas as
-          respostas ficam na ficha da paciente.
+          respostas ficam na ficha da paciente. Aqui também aparecem os pedidos de cartilha quando o
+          hospital ainda não subiu o PDF.
         </p>
       </div>
 
@@ -92,28 +95,46 @@ function Avisos({ hospital }: { hospital: Hospital }) {
         <ul className="max-w-3xl divide-y overflow-hidden rounded-xl border bg-card">
           {results.map((aviso) => (
             <li key={aviso._id} className={cn('space-y-3 p-4 text-sm', verVistos && 'opacity-80')}>
-              <p className="leading-relaxed">
-                <span className="font-semibold">{nomeDaPaciente(aviso)}</span> concluiu o check-in
-                às {formatoHora.format(new Date(aviso.concluidoEm))} do dia{' '}
-                {data(aviso.concluidoEm)}. A classificação da prioridade é{' '}
-                <SeloPrioridade prioridade="baixa" />
-                {aviso.notas
-                  ? ` (${resumoDasNotas(aviso.notas)}${aviso.notas.gadPhqNaoAplicados ? '; GAD-7 e PHQ-9 não aplicados' : ''}).`
-                  : aviso.pontuacao !== null && aviso.pontuacaoMaxima !== null
-                    ? ` (${aviso.pontuacao} de ${pontos(aviso.pontuacaoMaxima)}).`
-                    : '.'}
-              </p>
+              {aviso.tipo === 'cartilha_indisponivel' ? (
+                <p className="leading-relaxed">
+                  <span className="font-semibold">
+                    {aviso.pacienteId ? nomeDaPaciente(aviso) : 'Uma paciente'}
+                  </span>{' '}
+                  pediu a cartilha às {formatoHora.format(new Date(aviso.criadoEm))} do dia{' '}
+                  {data(aviso.criadoEm)}, mas o hospital ainda não subiu o PDF. Ela recebeu a
+                  resposta de que a cartilha ainda não está disponível. Suba a cartilha em
+                  Configurações.
+                </p>
+              ) : (
+                <p className="leading-relaxed">
+                  <span className="font-semibold">{nomeDaPaciente(aviso)}</span> concluiu o check-in
+                  às {formatoHora.format(new Date(aviso.concluidoEm))} do dia{' '}
+                  {data(aviso.concluidoEm)}. A classificação da prioridade é{' '}
+                  <SeloPrioridade prioridade="baixa" />
+                  {aviso.notas
+                    ? ` (${resumoDasNotas(aviso.notas)}${aviso.notas.gadPhqNaoAplicados ? '; GAD-7 e PHQ-9 não aplicados' : ''}).`
+                    : aviso.pontuacao !== null && aviso.pontuacaoMaxima !== null
+                      ? ` (${aviso.pontuacao} de ${pontos(aviso.pontuacaoMaxima)}).`
+                      : '.'}
+                </p>
+              )}
               {aviso.vistoPor && aviso.vistoEm ? (
                 <p className="text-xs text-muted-foreground">
                   Visto por {aviso.vistoPor} em {dataHora(aviso.vistoEm)}
                 </p>
               ) : null}
               <div className="flex flex-wrap gap-2">
-                <Link to="/pacientes/$pacienteId" params={{ pacienteId: aviso.pacienteId }}>
-                  <Button variant="outline" size="sm">
-                    Ver respostas
+                {aviso.tipo === 'cartilha_indisponivel' ? (
+                  <Button variant="outline" size="sm" onClick={() => void irParaConfiguracoes()}>
+                    Ir para Configurações
                   </Button>
-                </Link>
+                ) : aviso.pacienteId ? (
+                  <Link to="/pacientes/$pacienteId" params={{ pacienteId: aviso.pacienteId }}>
+                    <Button variant="outline" size="sm">
+                      Ver respostas
+                    </Button>
+                  </Link>
+                ) : null}
                 {!verVistos ? (
                   <Button
                     variant="ghost"

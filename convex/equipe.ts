@@ -216,12 +216,14 @@ export const avisos = query({
       page: await Promise.all(
         pagina.page.map(async (aviso) => {
           const [paciente, checkin] = await Promise.all([
-            ctx.db.get('pacientes', aviso.pacienteId),
-            ctx.db.get('checkins', aviso.checkinId),
+            aviso.pacienteId ? ctx.db.get('pacientes', aviso.pacienteId) : null,
+            aviso.checkinId ? ctx.db.get('checkins', aviso.checkinId) : null,
           ]);
           return {
             _id: aviso._id,
-            pacienteId: aviso.pacienteId,
+            tipo: aviso.tipo,
+            criadoEm: aviso.criadoEm,
+            pacienteId: paciente ? paciente._id : null,
             nomeCompleto: paciente?.nomeCompleto ?? null,
             apelido: paciente?.apelido ?? null,
             telefone: paciente?.telefone ?? '',

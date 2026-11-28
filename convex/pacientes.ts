@@ -4,8 +4,11 @@
  *
  * - The channel (`convex/canal.ts`) calls `receberMensagemDaPaciente` for every incoming message
  *   and `registrarMensagemEnviada` for every outgoing one, using only provider-neutral data.
- * - Order for each incoming message: risk words → "apagar meus dados" → link to a hospital →
- *   consent term → store the text.
+ * - Order for each incoming message: risk words → "apagar meus dados" → CARTILHA → link to a
+ *   hospital → consent term → store the text.
+ * - First conversation, once the hospital is known: 1) welcome, 2) the hospital's guide (PDF,
+ *   convex/cartilha.ts), 3) the consent term with "Aceito" / "Não aceito". The guide is sent once;
+ *   after that only when she writes CARTILHA (any time, also in the middle of the triage).
  * - Text is stored only after the patient accepted the current consent term. Before that, only
  *   her phone number (and hospital, once known) is kept.
  * - Each hospital (organization) sees only its own patients. There is no central team.
@@ -24,11 +27,18 @@ import {
   type MutationCtx,
   type QueryCtx,
 } from './_generated/server';
-import type { MensagemRecebida, ResultadoRecebimento } from './canal';
+import type { MensagemRecebida, MensagemSaida, ResultadoRecebimento } from './canal';
+import { mensagemDaCartilha } from './cartilha';
+import { configuracaoDoHospital } from './lib/configuracaoTriagem';
 import { requireUserId } from './lib/auth';
 import { tenantsClient } from './lib/tenantsClient';
 import { normalizarTexto } from './lib/texto';
-import { depoisDoAceite, registrarPalavraDeRisco, tratarMensagemDepoisDoAceite } from './triagem';
+import {
+  depoisDoAceite,
+  perguntaDeTextoEmAberto,
+  registrarPalavraDeRisco,
+  tratarMensagemDepoisDoAceite,
+} from './triagem';
 
 export const OPCAO_TERMO_ACEITO = 'termo_aceito';
 export const OPCAO_TERMO_RECUSADO = 'termo_recusado';
@@ -52,10 +62,19 @@ const MENSAGEM_RECUSA =
 const MENSAGEM_EXCLUSAO_PEDIDA =
   'Recebemos seu pedido para apagar seus dados. A equipe do hospital vai concluir o pedido; você não precisa fazer mais nada.';
 const PERGUNTA_HOSPITAL = 'Em qual hospital você faz tratamento?';
+const MENSAGEM_CARTILHA_INDISPONIVEL =
+  'A cartilha ainda não está disponível. Avisamos a equipe do hospital.';
 const TEXTO_SEM_CONTEUDO = '[mensagem sem texto: áudio, imagem ou outro arquivo]';
 
 /** Typed requests that mean "delete my data" (compared without accents/case/punctuation). */
 const PEDIDOS_DE_EXCLUSAO = ['apagar meus dados', 'apague meus dados', 'excluir meus dados'];
+
+/**
+ * Typed request for the guide (already normalized): "CARTILHA", "Cartilha!", "quero a cartilha",
+ * "manda a cartilha", "me envia a cartilha de novo, por favor"...
+ */
+const PEDIDO_DE_CARTILHA =
+  /^(?:(?:eu )?(?:quero|queria|gostaria de)(?: receber| ver| a)?|(?:me )?(?:manda|mande|mandar|envia|envie|enviar|passa|passe)|pode (?:me )?(?:mandar|enviar|passar)|receber|ver)? ?(?:a |minha |da )?cartilha(?: (?:de novo|novamente|outra vez|por favor|pf|pfv|pfvr))*$/;
 
 /** Largest consent text that fits in the WhatsApp question with the two buttons. */
 const MAX_TEXTO_TERMO = 1024;
@@ -68,6 +87,9 @@ const LOTE_EXCLUSAO = 100;
 
 const SEM_CANCELAR: ResultadoRecebimento = { cancelarPergunta: false };
 const CANCELAR: ResultadoRecebimento = { cancelarPergunta: true };
+const NAO_ERA_RESPOSTA: ResultadoRecebimento = { cancelarPergunta: false, naoEraResposta: true };
+/** Avoids a pile of identical notices while nobody has read the first one. */
+const AVISOS_OLHADOS = 50;
 
 export type RemetenteSaida = { tipo: 'robo' } | { tipo: 'profissional'; usuarioId?: Id<'users'> };
 
@@ -109,7 +131,31 @@ export async function receberMensagemDaPaciente(
     return CANCELAR;
   }
 
-  // 3. Link to a hospital: code in the message, answer to the question, or the only hospital.
+  // 3. CARTILHA: works any time, before or after consent and in the middle of the triage. It is
+  // not an answer: the open question is asked again right after the guide.
+  if (PEDIDO_DE_CARTILHA.test(textoNormalizado)) {
+    if (consentiu) {
+      await guardarMensagemDaPaciente(ctx, paciente, mensagem.texto);
+    }
+    // With a single hospital she is linked to it right away (as step 4 would do).
+    if (!paciente.organizationId) {
+      paciente = await ligarAoUnicoHospital(ctx, paciente);
+    }
+    const termo = paciente.organizationId ? await termoAtual(ctx) : null;
+    const perguntaAberta: boolean = await ctx.runQuery(internal.canal.temPerguntaAberta, {
+      telefone: paciente.telefone,
+    });
+    if (!consentiu && termo && !perguntaAberta) {
+      // CARTILHA as her very first message (or after refusing the term): the first conversation,
+      // with the guide even if it was sent before.
+      await enviarTermo(ctx, paciente, termo, true);
+    } else {
+      await reenviarCartilha(ctx, paciente);
+    }
+    return NAO_ERA_RESPOSTA;
+  }
+
+  // 4. Link to a hospital: code in the message, answer to the question, or the only hospital.
   if (!paciente.organizationId) {
     const organizationId = await identificarHospital(ctx, textoNormalizado, mensagem);
     if (!organizationId) {
@@ -118,7 +164,7 @@ export async function receberMensagemDaPaciente(
     paciente = await ligarAoHospital(ctx, paciente, organizationId);
   }
 
-  // 4. Consent term.
+  // 5. Consent term.
   const termo = await termoAtual(ctx);
   if (!termo) {
     console.warn('[pacientes] nenhum termo de consentimento publicado: mensagem não guardada');
@@ -129,7 +175,7 @@ export async function receberMensagemDaPaciente(
     return SEM_CANCELAR;
   }
 
-  // 5. Consented: keep the text for the hospital team, then the triage flow (convex/triagem.ts).
+  // 6. Consented: keep the text for the hospital team, then the triage flow (convex/triagem.ts).
   await guardarMensagemDaPaciente(ctx, paciente, mensagem.texto);
   await tratarMensagemDepoisDoAceite(ctx, paciente, mensagem);
   return SEM_CANCELAR;
@@ -245,6 +291,14 @@ async function ligarAoHospital(
   return { ...paciente, organizationId };
 }
 
+/** Links her to the hospital when only one is registered; otherwise nothing changes. */
+async function ligarAoUnicoHospital(ctx: MutationCtx, paciente: Doc<'pacientes'>) {
+  const hospitais = await ctx.db.query('hospitais').take(2);
+  return hospitais.length === 1
+    ? await ligarAoHospital(ctx, paciente, hospitais[0].organizationId)
+    : paciente;
+}
+
 /** Organization name, or the code if it cannot be read (e.g. the organization was removed). */
 async function nomeDoHospital(ctx: QueryCtx | MutationCtx, hospital: Doc<'hospitais'>) {
   try {
@@ -296,16 +350,138 @@ async function tratarConsentimento(
   const perguntaAberta: boolean = await ctx.runQuery(internal.canal.temPerguntaAberta, {
     telefone: paciente.telefone,
   });
-  if (!perguntaAberta) {
-    await ctx.runMutation(internal.canal.enviarBotoes, {
-      telefone: paciente.telefone,
-      texto: termo.texto,
-      opcoes: [
-        { id: OPCAO_TERMO_ACEITO, titulo: 'Aceito' },
-        { id: OPCAO_TERMO_RECUSADO, titulo: 'Não aceito' },
-      ],
-    });
+  if (perguntaAberta) return;
+  await enviarTermo(ctx, paciente, termo, false);
+}
+
+/**
+ * The consent term question. First conversation: welcome and the guide before it, in this order.
+ * `pediuCartilha`: she wrote CARTILHA, so the guide goes (or "not available yet") in any case.
+ */
+async function enviarTermo(
+  ctx: MutationCtx,
+  paciente: Doc<'pacientes'>,
+  termo: Doc<'termosConsentimento'>,
+  pediuCartilha: boolean
+) {
+  // First conversation: welcome and the guide before the term, in this order. Nothing she wrote
+  // is stored; only *when* the welcome and the guide were sent, so they are not repeated.
+  const mensagens: MensagemSaida[] = [];
+  const marcar: Partial<Doc<'pacientes'>> = {};
+  const agora = Date.now();
+  const nuncaAceitou = !paciente.consentimento;
+  if (nuncaAceitou && !paciente.boasVindasEnviadasEm && paciente.organizationId) {
+    const configuracao = await configuracaoDoHospital(ctx, paciente.organizationId);
+    mensagens.push({ tipo: 'texto', texto: configuracao.boasVindas });
+    marcar.boasVindasEnviadasEm = agora;
   }
+  if (pediuCartilha || (nuncaAceitou && !paciente.cartilhaEnviadaEm)) {
+    const cartilha = await mensagemDaCartilha(ctx, paciente.organizationId);
+    if (cartilha) {
+      mensagens.push(cartilha);
+      if (!paciente.cartilhaEnviadaEm) marcar.cartilhaEnviadaEm = agora;
+    } else if (pediuCartilha) {
+      mensagens.push({ tipo: 'texto', texto: MENSAGEM_CARTILHA_INDISPONIVEL });
+      await avisarEquipeSemCartilha(ctx, paciente);
+    } else {
+      // The term goes without the guide; Configurações shows "Falta a cartilha da paciente".
+      console.warn('[pacientes] hospital sem cartilha: termo enviado sem a cartilha');
+    }
+  }
+  mensagens.push(perguntaDoTermo(termo));
+  if (Object.keys(marcar).length > 0) {
+    await ctx.db.patch('pacientes', paciente._id, marcar);
+  }
+  await ctx.runMutation(internal.canal.enviarEmSequencia, {
+    telefone: paciente.telefone,
+    mensagens,
+  });
+}
+
+function perguntaDoTermo(termo: Doc<'termosConsentimento'>): MensagemSaida {
+  return {
+    tipo: 'botoes',
+    texto: termo.texto,
+    opcoes: [
+      { id: OPCAO_TERMO_ACEITO, titulo: 'Aceito' },
+      { id: OPCAO_TERMO_RECUSADO, titulo: 'Não aceito' },
+    ],
+  };
+}
+
+// ---------------------------------------------------------------------------
+// Guide (cartilha) on request
+// ---------------------------------------------------------------------------
+
+/**
+ * She wrote CARTILHA: the guide again (or "not available yet" and a notice for the team), then
+ * the question she still has to answer, all in one sequence so the order never changes.
+ */
+async function reenviarCartilha(ctx: MutationCtx, paciente: Doc<'pacientes'>) {
+  const mensagens: MensagemSaida[] = [];
+  const cartilha = await mensagemDaCartilha(ctx, paciente.organizationId);
+  if (cartilha) {
+    mensagens.push(cartilha);
+    if (!paciente.cartilhaEnviadaEm) {
+      await ctx.db.patch('pacientes', paciente._id, { cartilhaEnviadaEm: Date.now() });
+    }
+  } else {
+    mensagens.push({ tipo: 'texto', texto: MENSAGEM_CARTILHA_INDISPONIVEL });
+    await avisarEquipeSemCartilha(ctx, paciente);
+  }
+  const pergunta = await perguntaParaRepetir(ctx, paciente);
+  if (pergunta) mensagens.push(pergunta);
+  await ctx.runMutation(internal.canal.enviarEmSequencia, {
+    telefone: paciente.telefone,
+    mensagens,
+  });
+}
+
+/** The open question: with options (kept by the channel), or written (sign-up or triage step). */
+async function perguntaParaRepetir(
+  ctx: MutationCtx,
+  paciente: Doc<'pacientes'>
+): Promise<MensagemSaida | null> {
+  const comOpcoes: MensagemSaida | null = await ctx.runQuery(internal.canal.perguntaEmAberto, {
+    telefone: paciente.telefone,
+  });
+  if (comOpcoes) return comOpcoes;
+  if (!(await temConsentimentoAtual(ctx, paciente))) return null;
+  const escrita = await perguntaDeTextoEmAberto(ctx, paciente);
+  return escrita ? { tipo: 'texto', texto: escrita } : null;
+}
+
+/**
+ * Notice on the team's "Avisos" page: a patient asked for the guide, but the hospital has none.
+ * Before consent the notice does not point to her (nothing about her is shown yet).
+ */
+async function avisarEquipeSemCartilha(ctx: MutationCtx, paciente: Doc<'pacientes'>) {
+  const organizationId = paciente.organizationId;
+  if (!organizationId) {
+    console.warn('[pacientes] pedido de cartilha antes de escolher o hospital: sem aviso');
+    return;
+  }
+  const naoVistos = await ctx.db
+    .query('avisosEquipe')
+    .withIndex('by_organizationId_and_visto_and_criadoEm', (q) =>
+      q.eq('organizationId', organizationId).eq('visto', false)
+    )
+    .order('desc')
+    .take(AVISOS_OLHADOS);
+  const consentiu = await temConsentimentoAtual(ctx, paciente);
+  const jaAvisado = naoVistos.some(
+    (aviso) =>
+      aviso.tipo === 'cartilha_indisponivel' &&
+      (consentiu ? aviso.pacienteId === paciente._id : aviso.pacienteId === undefined)
+  );
+  if (jaAvisado) return;
+  await ctx.db.insert('avisosEquipe', {
+    organizationId,
+    ...(consentiu ? { pacienteId: paciente._id } : {}),
+    tipo: 'cartilha_indisponivel',
+    visto: false,
+    criadoEm: Date.now(),
+  });
 }
 
 async function termoAtual(ctx: QueryCtx | MutationCtx) {

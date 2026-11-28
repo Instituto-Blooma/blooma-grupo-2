@@ -18,7 +18,7 @@ import { ConvexError, v } from 'convex/values';
 import { internal } from './_generated/api';
 import type { Doc, Id } from './_generated/dataModel';
 import { internalMutation, type MutationCtx, type QueryCtx } from './_generated/server';
-import type { MensagemRecebida } from './canal';
+import { MENSAGEM_EQUIPE_VAI_AJUDAR, type MensagemRecebida } from './canal';
 import { configuracaoDoHospital, type ConfiguracaoTriagem } from './lib/configuracaoTriagem';
 import {
   ORDEM_PRIORIDADE,
@@ -58,8 +58,6 @@ const PEDIR_TEXTO = 'Não consegui ler sua resposta. Por favor, escreva com letr
 /** The fixed reply is not sent while the team is talking to her (message in the last 24h). */
 const JANELA_CONVERSA_EQUIPE_MS = 24 * 60 * 60 * 1000;
 const MENSAGENS_OLHADAS = 30;
-const MENSAGEM_EQUIPE_VAI_AJUDAR =
-  'Não consegui entender suas respostas. Alguém da equipe vai continuar a conversa com você por aqui.';
 /** Typed answers in a row that could not be read before the team takes over. */
 const MAX_TENTATIVAS_INVALIDAS = 3;
 
@@ -117,6 +115,38 @@ async function equipeConversouRecentemente(ctx: MutationCtx, paciente: Doc<'paci
     .order('desc')
     .take(MENSAGENS_OLHADAS);
   return recentes.some((mensagem) => mensagem.remetente === 'profissional');
+}
+
+/**
+ * The written question she still has to answer (sign-up, or a triage step answered by typing),
+ * to ask again after she asked for the guide. Questions with buttons or a list are kept by the
+ * channel (convex/canal.ts) instead.
+ */
+export async function perguntaDeTextoEmAberto(
+  ctx: MutationCtx,
+  paciente: Doc<'pacientes'>
+): Promise<string | null> {
+  switch (paciente.etapaCadastro) {
+    case 'nome':
+      return PERGUNTA_NOME;
+    case 'apelido':
+      return PERGUNTA_APELIDO;
+    case 'prontuario':
+      return PERGUNTA_PRONTUARIO;
+    default:
+      break;
+  }
+  const checkin = paciente.checkinAtualId
+    ? await ctx.db.get('checkins', paciente.checkinAtualId)
+    : null;
+  if (checkin?.situacao !== 'em_andamento' || checkin.selecaoPendente || !checkin.protocoloId) {
+    return null;
+  }
+  const protocolo = await ctx.db.get('protocolosTriagem', checkin.protocoloId);
+  const etapa = protocolo?.etapas[checkin.proximaPergunta];
+  if (!protocolo || !etapa || etapa.tipo === 'escolha') return null;
+  const configuracao = await configuracaoDoHospital(ctx, checkin.organizationId);
+  return textoDaEtapa(protocolo, checkin.proximaPergunta, configuracao, undefined, true);
 }
 
 /** She wrote a risk word (the crisis message was already sent by convex/pacientes.ts). */
