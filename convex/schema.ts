@@ -389,14 +389,21 @@ const schema = defineSchema({
     enviadaEm: v.number(),
   }).index('by_pacienteId_and_enviadaEm', ['pacienteId', 'enviadaEm']),
 
-  // Consent term versions; the most recent one is the term patients must accept.
+  // Consent term versions of each hospital (the hospital is the data controller); the most
+  // recent one is the term its patients must accept. A term without `organizationId` is the old
+  // global term: it stays valid for a hospital until that hospital publishes its own.
   termosConsentimento: defineTable({
+    organizationId: v.optional(v.string()),
     versao: v.string(),
     texto: v.string(),
+    /** Link or reference to the full term ("site do hospital", "recepção do ambulatório"...). */
+    referenciaTermoCompleto: v.optional(v.string()),
     publicadoEm: v.number(),
+    publicadoPor: v.optional(v.id('users')),
   })
     .index('by_versao', ['versao'])
-    .index('by_publicadoEm', ['publicadoEm']),
+    .index('by_publicadoEm', ['publicadoEm'])
+    .index('by_organizationId_and_publicadoEm', ['organizationId', 'publicadoEm']),
 });
 
 export default schema;

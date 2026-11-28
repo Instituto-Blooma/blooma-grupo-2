@@ -12,8 +12,10 @@
  * - Text is stored only after the patient accepted the current consent term. Before that, only
  *   her phone number (and hospital, once known) is kept.
  * - Each hospital (organization) sees only its own patients. There is no central team.
- * - Hospital codes, risk words and consent terms are data (tables), edited with the internal
- *   functions at the end of this file — not hard-coded.
+ * - Each hospital writes and publishes its own consent term on Configurações (the hospital is the
+ *   data controller; we are the operator). A new version makes the bot ask for consent again.
+ * - Hospital codes and risk words are data (tables), edited with the internal functions at the end
+ *   of this file — not hard-coded.
  */
 import { paginationOptsValidator } from 'convex/server';
 import { ConvexError, v } from 'convex/values';
@@ -77,7 +79,9 @@ const PEDIDO_DE_CARTILHA =
   /^(?:(?:eu )?(?:quero|queria|gostaria de)(?: receber| ver| a)?|(?:me )?(?:manda|mande|mandar|envia|envie|enviar|passa|passe)|pode (?:me )?(?:mandar|enviar|passar)|receber|ver)? ?(?:a |minha |da )?cartilha(?: (?:de novo|novamente|outra vez|por favor|pf|pfv|pfvr))*$/;
 
 /** Largest consent text that fits in the WhatsApp question with the two buttons. */
-const MAX_TEXTO_TERMO = 1024;
+export const MAX_TEXTO_TERMO = 1024;
+/** Hospitals and global term versions read at once (versions are few). */
+const MAX_VERSOES_TERMO = 200;
 /** A WhatsApp list shows at most 10 options; each title has at most 24 characters. */
 const MAX_HOSPITAIS_NA_PERGUNTA = 10;
 const MAX_TITULO_OPCAO_LISTA = 24;
@@ -141,7 +145,7 @@ export async function receberMensagemDaPaciente(
     if (!paciente.organizationId) {
       paciente = await ligarAoUnicoHospital(ctx, paciente);
     }
-    const termo = paciente.organizationId ? await termoAtual(ctx) : null;
+    const termo = paciente.organizationId ? await termoAtual(ctx, paciente.organizationId) : null;
     const perguntaAberta: boolean = await ctx.runQuery(internal.canal.temPerguntaAberta, {
       telefone: paciente.telefone,
     });
@@ -164,8 +168,8 @@ export async function receberMensagemDaPaciente(
     paciente = await ligarAoHospital(ctx, paciente, organizationId);
   }
 
-  // 5. Consent term.
-  const termo = await termoAtual(ctx);
+  // 5. Consent term (the hospital's).
+  const termo = await termoAtual(ctx, paciente.organizationId);
   if (!termo) {
     console.warn('[pacientes] nenhum termo de consentimento publicado: mensagem não guardada');
     return SEM_CANCELAR;
@@ -401,7 +405,7 @@ async function enviarTermo(
 function perguntaDoTermo(termo: Doc<'termosConsentimento'>): MensagemSaida {
   return {
     tipo: 'botoes',
-    texto: termo.texto,
+    texto: textoDoTermo(termo),
     opcoes: [
       { id: OPCAO_TERMO_ACEITO, titulo: 'Aceito' },
       { id: OPCAO_TERMO_RECUSADO, titulo: 'Não aceito' },
@@ -484,19 +488,40 @@ async function avisarEquipeSemCartilha(ctx: MutationCtx, paciente: Doc<'paciente
   });
 }
 
-async function termoAtual(ctx: QueryCtx | MutationCtx) {
+/**
+ * The term the hospital's patients must accept: its latest version, else the old global term
+ * (from before terms were per hospital), so consents already given are not lost.
+ */
+export async function termoAtual(ctx: QueryCtx | MutationCtx, organizationId: string | undefined) {
+  if (organizationId) {
+    const doHospital = await ctx.db
+      .query('termosConsentimento')
+      .withIndex('by_organizationId_and_publicadoEm', (q) => q.eq('organizationId', organizationId))
+      .order('desc')
+      .first();
+    if (doHospital) return doHospital;
+  }
   return await ctx.db
     .query('termosConsentimento')
-    .withIndex('by_publicadoEm')
+    .withIndex('by_organizationId_and_publicadoEm', (q) => q.eq('organizationId', undefined))
     .order('desc')
     .first();
+}
+
+/** What the patient reads above "Aceito" / "Não aceito". */
+export function textoDoTermo(
+  termo: Pick<Doc<'termosConsentimento'>, 'texto' | 'referenciaTermoCompleto'>
+) {
+  return termo.referenciaTermoCompleto
+    ? `${termo.texto}\n\nTermo completo: ${termo.referenciaTermoCompleto}`
+    : termo.texto;
 }
 
 export async function temConsentimentoAtual(
   ctx: QueryCtx | MutationCtx,
   paciente: Doc<'pacientes'>
 ) {
-  const termo = await termoAtual(ctx);
+  const termo = await termoAtual(ctx, paciente.organizationId);
   return termo !== null && paciente.consentimento?.versaoTermo === termo.versao;
 }
 
@@ -793,7 +818,8 @@ export const removerPalavraDeRisco = internalMutation({
 });
 
 /**
- * Publishes a new consent term version; patients must accept it before anything is stored.
+ * Publishes a GLOBAL consent term version (old way, kept for tests): it is used only by hospitals
+ * that have not published their own term on Configurações.
  *   npx convex run pacientes:publicarTermo '{"versao":"1","texto":"..."}'
  */
 export const publicarTermo = internalMutation({
@@ -824,6 +850,57 @@ export const publicarTermo = internalMutation({
     });
   },
 });
+
+/**
+ * One-time migration: each hospital without its own term gets a copy of the global term, with
+ * the SAME version, so every consent already given stays valid. Safe to run more than once.
+ *   npx convex run pacientes:migrarTermoGlobalParaHospitais
+ */
+export const migrarTermoGlobalParaHospitais = internalMutation({
+  args: {},
+  returns: v.object({ copiados: v.number() }),
+  handler: async (ctx) => {
+    const global = await termoAtual(ctx, undefined);
+    if (!global) return { copiados: 0 };
+    const hospitais = await ctx.db.query('hospitais').take(MAX_HOSPITAIS);
+    let copiados = 0;
+    for (const hospital of hospitais) {
+      const proprio = await ctx.db
+        .query('termosConsentimento')
+        .withIndex('by_organizationId_and_publicadoEm', (q) =>
+          q.eq('organizationId', hospital.organizationId)
+        )
+        .first();
+      if (proprio) continue;
+      await ctx.db.insert('termosConsentimento', {
+        organizationId: hospital.organizationId,
+        versao: global.versao,
+        texto: global.texto,
+        ...(global.referenciaTermoCompleto
+          ? { referenciaTermoCompleto: global.referenciaTermoCompleto }
+          : {}),
+        publicadoEm: global.publicadoEm,
+      });
+      copiados += 1;
+    }
+    return { copiados };
+  },
+});
+
+/** Versions already used by the hospital (its own and the global ones it inherited). */
+export async function versoesDoTermo(ctx: QueryCtx | MutationCtx, organizationId: string) {
+  const [doHospital, globais] = await Promise.all([
+    ctx.db
+      .query('termosConsentimento')
+      .withIndex('by_organizationId_and_publicadoEm', (q) => q.eq('organizationId', organizationId))
+      .take(MAX_VERSOES_TERMO),
+    ctx.db
+      .query('termosConsentimento')
+      .withIndex('by_organizationId_and_publicadoEm', (q) => q.eq('organizationId', undefined))
+      .take(MAX_VERSOES_TERMO),
+  ]);
+  return new Set([...doHospital, ...globais].map((termo) => termo.versao));
+}
 
 // ---------------------------------------------------------------------------
 // Test data reset

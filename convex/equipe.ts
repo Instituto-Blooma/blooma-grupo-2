@@ -25,10 +25,14 @@ import {
 import { tenantsClient } from './lib/tenantsClient';
 import { ORDEM_PRIORIDADE, ORDEM_SEM_PRIORIDADE } from './lib/escala';
 import {
+  MAX_TEXTO_TERMO,
   mensagemDoLink,
   requireAcessoAPaciente,
   requireMembroDoHospital,
   temConsentimentoAtual,
+  termoAtual,
+  textoDoTermo,
+  versoesDoTermo,
 } from './pacientes';
 import { ultimoProtocolo } from './triagem';
 import { cartilhaDoHospital } from './cartilha';
@@ -608,7 +612,7 @@ export const configuracoes = query({
           .withIndex('by_organizationId', (q) => q.eq('organizationId', args.organizationId))
           .unique(),
         ultimoProtocolo(ctx),
-        ctx.db.query('termosConsentimento').withIndex('by_publicadoEm').order('desc').first(),
+        termoAtual(ctx, args.organizationId),
         ctx.db.query('palavrasDeRisco').take(MAX_PALAVRAS_MOSTRADAS + 1),
         configuracaoDoHospital(ctx, args.organizationId),
         podeGerenciarHospital(ctx, userId, args.organizationId),
@@ -633,7 +637,16 @@ export const configuracoes = query({
       configuracao,
       padroes: CONFIGURACAO_PADRAO,
       podeEditar,
-      termo: termo ? { versao: termo.versao, publicadoEm: termo.publicadoEm } : null,
+      termo: termo
+        ? {
+            versao: termo.versao,
+            publicadoEm: termo.publicadoEm,
+            texto: termo.texto,
+            referenciaTermoCompleto: termo.referenciaTermoCompleto ?? '',
+            /** false = still the old global term, until the hospital publishes its own. */
+            doHospital: termo.organizationId === args.organizationId,
+          }
+        : null,
       cartilha: cartilha
         ? {
             nomeArquivo: cartilha.nomeArquivo,
@@ -658,6 +671,52 @@ export async function podeGerenciarHospital(
 ) {
   return await tenantsClient.can(ctx, userId, 'settings:manage', organizationId);
 }
+
+/**
+ * Publishes a new version of the hospital's consent term (only "Responsável pela equipe").
+ * Every patient of the hospital is asked to accept it again before anything else is stored.
+ */
+export const publicarTermoDoHospital = mutation({
+  args: {
+    organizationId: v.string(),
+    versao: v.string(),
+    texto: v.string(),
+    referenciaTermoCompleto: v.string(),
+  },
+  returns: v.null(),
+  handler: async (ctx, args) => {
+    const userId = await requireMembroDoHospital(ctx, args.organizationId);
+    if (!(await podeGerenciarHospital(ctx, userId, args.organizationId))) {
+      throw new ConvexError('Só a pessoa responsável pela equipe pode publicar o termo.');
+    }
+    const versao = args.versao.trim();
+    const texto = args.texto.trim();
+    const referencia = args.referenciaTermoCompleto.trim();
+    if (!versao || versao.length > 30) {
+      throw new ConvexError('Dê um nome curto para a versão, por exemplo 2 ou 2026-12.');
+    }
+    if (!texto) {
+      throw new ConvexError('Escreva o texto do termo.');
+    }
+    const termo = { texto, referenciaTermoCompleto: referencia || undefined };
+    if (textoDoTermo(termo).length > MAX_TEXTO_TERMO) {
+      throw new ConvexError(
+        `O texto do termo com a referência passa de ${MAX_TEXTO_TERMO} letras (limite do WhatsApp). Resuma e deixe o restante no termo completo.`
+      );
+    }
+    if ((await versoesDoTermo(ctx, args.organizationId)).has(versao)) {
+      throw new ConvexError(`A versão "${versao}" já existe. Use outro nome de versão.`);
+    }
+    await ctx.db.insert('termosConsentimento', {
+      organizationId: args.organizationId,
+      versao,
+      ...termo,
+      publicadoEm: Date.now(),
+      publicadoPor: userId,
+    });
+    return null;
+  },
+});
 
 /** Saves the hospital triage settings (only "Responsável pela equipe"). */
 export const salvarConfiguracoes = mutation({

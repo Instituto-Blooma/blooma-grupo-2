@@ -435,16 +435,19 @@ function Configuracoes({ hospital }: { hospital: Hospital }) {
             podeEditar={dados.podeEditar}
           />
         ) : null}
-        <Bloco titulo="Termo e palavras de risco">
+        {dados ? (
+          <TermoDeConsentimento
+            key={dados.termo ? `${dados.termo.versao}-${dados.termo.publicadoEm}` : 'sem-termo'}
+            hospital={hospital}
+            termo={dados.termo}
+            podeEditar={dados.podeEditar}
+          />
+        ) : null}
+        <Bloco titulo="Palavras de risco e check-in semanal">
           {dados === undefined ? (
             'Carregando...'
           ) : (
             <>
-              <Linha nome="Termo de consentimento">
-                {dados.termo
-                  ? `versão ${dados.termo.versao}, de ${data(dados.termo.publicadoEm)}`
-                  : 'nenhum publicado'}
-              </Linha>
               <Linha nome="Palavras de risco">
                 {dados.palavrasDeRisco.total}
                 {dados.palavrasDeRisco.mais ? '+' : ''} cadastradas
@@ -459,7 +462,7 @@ function Configuracoes({ hospital }: { hospital: Hospital }) {
         </Bloco>
       </div>
       <p className="text-sm text-muted-foreground">
-        Para trocar a escala, o termo ou as palavras de risco, fale com a pessoa técnica do projeto
+        Para trocar a escala ou as palavras de risco, fale com a pessoa técnica do projeto
         (instruções em docs/whatsapp/README.md).
       </p>
     </div>
@@ -628,6 +631,133 @@ function CartilhaDaPaciente({
 }
 
 const MAX_TAMANHO_CARTILHA = 10 * 1024 * 1024;
+const MAX_TEXTO_TERMO = 1024;
+
+/** What the consent term must say (reminder on the screen; the hospital writes the text). */
+const O_QUE_O_TERMO_PRECISA_DIZER = [
+  'As mensagens passam pelo WhatsApp, um serviço da Meta.',
+  'É um primeiro contato com a equipe de psicologia e não substitui a avaliação de um psicólogo.',
+  'Ela pode pedir para apagar os dados escrevendo "apagar meus dados".',
+  'Ela pode receber a cartilha de novo escrevendo CARTILHA.',
+  'Para que os dados são usados (triagem e acompanhamento pela equipe de psicologia do hospital) e que o hospital é o responsável por eles.',
+];
+
+/** The hospital's consent term: short text + where to read the full term, with a version. */
+function TermoDeConsentimento({
+  hospital,
+  termo,
+  podeEditar,
+}: {
+  hospital: Hospital;
+  termo: DadosConfiguracoes['termo'];
+  podeEditar: boolean;
+}) {
+  const publicar = useMutation(api.equipe.publicarTermoDoHospital);
+  const [texto, setTexto] = useState(termo?.texto ?? '');
+  const [referencia, setReferencia] = useState(termo?.referenciaTermoCompleto ?? '');
+  const [versao, setVersao] = useState('');
+  const [publicando, setPublicando] = useState(false);
+  const tamanho = texto.trim().length + (referencia.trim() ? referencia.trim().length + 18 : 0);
+  const mudou =
+    texto.trim() !== (termo?.texto ?? '') ||
+    referencia.trim() !== (termo?.referenciaTermoCompleto ?? '');
+
+  return (
+    <Bloco titulo="Termo de consentimento">
+      <Linha nome="Versão valendo">
+        {termo
+          ? `${termo.versao}, de ${data(termo.publicadoEm)}${termo.doHospital ? '' : ' (termo antigo, igual para todos os hospitais)'}`
+          : 'nenhuma publicada'}
+      </Linha>
+      <div className="rounded-md bg-lavanda-clara px-3 py-2 text-roxo-escuro">
+        <p className="font-medium">O termo precisa dizer:</p>
+        <ul className="mt-1 list-disc space-y-0.5 pl-5">
+          {O_QUE_O_TERMO_PRECISA_DIZER.map((item) => (
+            <li key={item}>{item}</li>
+          ))}
+        </ul>
+      </div>
+      {podeEditar ? (
+        <form
+          className="space-y-3"
+          onSubmit={(evento) => {
+            evento.preventDefault();
+            setPublicando(true);
+            void executarComAviso(
+              () =>
+                publicar({
+                  organizationId: hospital.organizationId,
+                  versao,
+                  texto,
+                  referenciaTermoCompleto: referencia,
+                }),
+              'Nova versão publicada. As pacientes vão aceitar o termo de novo.'
+            ).finally(() => setPublicando(false));
+          }}
+        >
+          <div className="space-y-1.5">
+            <Label htmlFor="termo-texto">
+              Texto curto (vai no WhatsApp, com Aceito e Não aceito)
+            </Label>
+            <Textarea
+              id="termo-texto"
+              rows={8}
+              value={texto}
+              onChange={(evento) => setTexto(evento.target.value)}
+            />
+          </div>
+          <div className="space-y-1.5">
+            <Label htmlFor="termo-referencia">Link ou onde ler o termo completo</Label>
+            <Input
+              id="termo-referencia"
+              value={referencia}
+              placeholder="https://… ou: pedir na recepção do ambulatório"
+              onChange={(evento) => setReferencia(evento.target.value)}
+            />
+          </div>
+          <p
+            className={
+              tamanho > MAX_TEXTO_TERMO
+                ? 'text-xs text-laranja-escuro'
+                : 'text-xs text-muted-foreground'
+            }
+          >
+            {tamanho} de {MAX_TEXTO_TERMO} letras (limite do WhatsApp).
+          </p>
+          <div className="space-y-1.5">
+            <Label htmlFor="termo-versao">Nome da nova versão</Label>
+            <Input
+              id="termo-versao"
+              value={versao}
+              placeholder="por exemplo: 2 ou 2026-12"
+              maxLength={30}
+              onChange={(evento) => setVersao(evento.target.value)}
+            />
+          </div>
+          <p className="text-xs text-muted-foreground">
+            Publicar uma versão nova faz o robô pedir o aceite de novo a todas as pacientes do
+            hospital.
+          </p>
+          <Button
+            type="submit"
+            disabled={
+              publicando || !mudou || !texto.trim() || !versao.trim() || tamanho > MAX_TEXTO_TERMO
+            }
+          >
+            Publicar nova versão
+          </Button>
+        </form>
+      ) : termo ? (
+        <p className="whitespace-pre-wrap rounded-md border p-3">
+          {termo.texto}
+          {termo.referenciaTermoCompleto
+            ? `\n\nTermo completo: ${termo.referenciaTermoCompleto}`
+            : ''}
+        </p>
+      ) : null}
+    </Bloco>
+  );
+}
 
 function Bloco({ titulo, children }: { titulo: string; children: ReactNode }) {
   return (
