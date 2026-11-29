@@ -1,5 +1,5 @@
 /**
- * Renders the tab icons and the e-mail image from client/public/logo.svg.
+ * Renders the tab icons and the e-mail image from client/public/logo.webp.
  * Usage: node script/gerar-icones.mjs (needs Microsoft Edge or Google Chrome; EDGE_PATH overrides).
  *
  * logo-email.png is the bare symbol on a transparent background. The favicons keep a lavender
@@ -29,7 +29,7 @@ if (!navegador) {
   process.exit(1);
 }
 
-const logo = `data:image/svg+xml;base64,${readFileSync(join(PUBLIC_DIR, 'logo.svg')).toString('base64')}`;
+const logo = `data:image/webp;base64,${readFileSync(join(PUBLIC_DIR, 'logo.webp')).toString('base64')}`;
 
 const soSimbolo = `<image href="${logo}" width="64" height="64"/>`;
 const comFundo = `<rect x="1" y="1" width="62" height="62" rx="15" fill="#E5E5FF"/>
