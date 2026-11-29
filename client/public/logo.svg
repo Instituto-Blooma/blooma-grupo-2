@@ -1,10 +1,9 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="5.7 8.3 52.6 52.6" role="img" aria-label="Olhar Humano">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="3 5.875 58 58" role="img" aria-label="Olhar Humano">
   <!-- Olhar Humano, "Abraço" logo: only the symbol (navy, purple, orange), transparent background.
+       Redrawn from the group's official logo image.
        The only source of the symbol: the site shows this file, and the tab icons and e-mail image
        (favicon*.png, logo-email.png) are rendered from it with `node script/gerar-icones.mjs`. -->
-  <g transform="translate(32 33) scale(0.86) translate(-32 -33)">
-    <path d="M7 33C15 17 49 17 57 33" fill="none" stroke="#1B4765" stroke-width="6.5" stroke-linecap="round"/>
-    <path d="M13 39C21 52 43 52 51 39" fill="none" stroke="#3F3FA6" stroke-width="6.5" stroke-linecap="round"/>
-    <circle cx="32" cy="34" r="7.5" fill="#AD531F"/>
-  </g>
+  <path d="M7 33A32.04 32.04 0 0 1 57 33" fill="none" stroke="#1B4765" stroke-width="6" stroke-linecap="round"/>
+  <path d="M13 39A23.39 23.39 0 0 0 51 39" fill="none" stroke="#3F3FA6" stroke-width="6" stroke-linecap="round"/>
+  <circle cx="32" cy="34" r="7.2" fill="#AD531F"/>
 </svg>
