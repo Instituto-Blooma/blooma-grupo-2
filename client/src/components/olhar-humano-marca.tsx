@@ -10,11 +10,18 @@ function dodecagono(cx: number, cy: number, raio: number) {
 
 /**
  * Symbol "Abraço" (two open arms as eyelids around an orange pupil), transparent background.
- * It is always the same file, client/public/logo.svg, with the same colors everywhere; the tab
+ * It is always the same file, client/public/logo.webp (the group's own image), with the same colors everywhere; the tab
  * icons and the e-mail image are rendered from that file too.
  */
 export function OlharHumanoSimbolo({ className }: { className?: string }) {
-  return <img src="/logo.svg" alt="" aria-hidden="true" className={cn('shrink-0', className)} />;
+  return (
+    <img
+      src="/logo.webp"
+      alt=""
+      aria-hidden="true"
+      className={cn('shrink-0 object-contain', className)}
+    />
+  );
 }
 
 /** Symbol + name. `subtitulo` adds "Triagem de psicologia" under the name. */
