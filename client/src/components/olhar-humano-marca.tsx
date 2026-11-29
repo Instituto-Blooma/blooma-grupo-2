@@ -9,9 +9,9 @@ function dodecagono(cx: number, cy: number, raio: number) {
 }
 
 /**
- * Symbol "Abraço" (two open arms as eyelids around an orange pupil, on a lavender square).
- * It is always the same file, client/public/logo.svg, with the same colors on light and dark
- * screens; the tab icons and the e-mail image are rendered from that file too.
+ * Symbol "Abraço" (two open arms as eyelids around an orange pupil), transparent background.
+ * It is always the same file, client/public/logo.svg, with the same colors everywhere; the tab
+ * icons and the e-mail image are rendered from that file too.
  */
 export function OlharHumanoSimbolo({ className }: { className?: string }) {
   return <img src="/logo.svg" alt="" aria-hidden="true" className={cn('shrink-0', className)} />;
@@ -27,13 +27,22 @@ export function OlharHumanoLogo({
   className?: string;
   tamanho?: 'compacto' | 'grande';
   subtitulo?: boolean;
-  /** On the deep-blue side panel: white name, lavender subtitle. */
+  /** On the deep-blue side panel: white name, lavender subtitle, light square behind the symbol. */
   sobreEscuro?: boolean;
 }) {
   const grande = tamanho === 'grande';
   return (
     <div className={cn('flex items-center gap-2.5', className)}>
-      <OlharHumanoSimbolo className={grande ? 'h-12 w-12' : 'h-8 w-8'} />
+      {/* The navy arm disappears on dark surfaces, so there (only) a light square goes behind. */}
+      <span
+        className={cn(
+          'flex shrink-0 items-center justify-center p-0.5',
+          grande ? 'h-12 w-12 rounded-xl' : 'h-8 w-8 rounded-lg',
+          sobreEscuro ? 'bg-lavanda-clara' : 'dark:bg-lavanda-clara'
+        )}
+      >
+        <OlharHumanoSimbolo className="h-full w-full" />
+      </span>
       <div className="leading-none">
         <p
           className={cn(
