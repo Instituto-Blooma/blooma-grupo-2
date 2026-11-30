@@ -36,7 +36,8 @@ import {
 } from './pacientes';
 import { ultimoProtocolo } from './triagem';
 import { cartilhaDoHospital } from './cartilha';
-import { cartilhaDeReserva } from './canal';
+import { cartilhaDeReserva, formularioTdDisponivel } from './canal';
+import { protocoloCabeNoFormulario } from './lib/formularioTermometro';
 import { acimaDoCorte, faixaDaNota } from './lib/protocolo';
 
 const MAX_TEXTO_MENSAGEM = 3000;
@@ -632,8 +633,11 @@ export const configuracoes = query({
             etapasDt: contar('dt'),
             perguntasGad7: contar('gad7'),
             perguntasPhq9: contar('phq9'),
+            cabeNoFormularioTd: protocoloCabeNoFormulario(protocolo),
           }
         : null,
+      /** The thermometer form exists at Meta (WHATSAPP_FLOW_TD_ID), or the channel is simulated. */
+      formularioTdDisponivel: formularioTdDisponivel(),
       configuracao,
       padroes: CONFIGURACAO_PADRAO,
       podeEditar,
@@ -730,6 +734,7 @@ export const salvarConfiguracoes = mutation({
     regra: v.optional(regraValidator),
     gadPhqSomenteAcimaDoCorteDT: v.optional(v.boolean()),
     checkinSemanalAtivo: v.optional(v.boolean()),
+    tdPorFormulario: v.optional(v.boolean()),
   },
   returns: v.null(),
   handler: async (ctx, args) => {
@@ -799,6 +804,9 @@ export const salvarConfiguracoes = mutation({
     }
     if (args.gadPhqSomenteAcimaDoCorteDT !== undefined) {
       mudancas.gadPhqSomenteAcimaDoCorteDT = args.gadPhqSomenteAcimaDoCorteDT;
+    }
+    if (args.tdPorFormulario !== undefined) {
+      mudancas.tdPorFormulario = args.tdPorFormulario;
     }
     const salva = await buscarConfiguracao(ctx, args.organizationId);
     if (salva) {

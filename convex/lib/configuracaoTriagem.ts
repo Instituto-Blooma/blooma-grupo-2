@@ -86,6 +86,12 @@ export type ConfiguracaoTriagem = {
   gadPhqSomenteAcimaDoCorteDT: boolean;
   /** Weekly re-check (Mondays 9h). OFF: the MVP is the entry triage only (decided 26/11). */
   checkinSemanalAtivo: boolean;
+  /**
+   * Distress Thermometer as a WhatsApp Flow (form). OFF = the backup by messages (number, then
+   * the problem lists with "Certo" / "Corrigir"). Without the Flow ID at Meta it is always by
+   * messages.
+   */
+  tdPorFormulario: boolean;
 };
 
 export const CONFIGURACAO_PADRAO: ConfiguracaoTriagem = {
@@ -103,6 +109,7 @@ export const CONFIGURACAO_PADRAO: ConfiguracaoTriagem = {
   },
   gadPhqSomenteAcimaDoCorteDT: true,
   checkinSemanalAtivo: false,
+  tdPorFormulario: true,
 };
 
 export async function buscarConfiguracao(ctx: QueryCtx | MutationCtx, organizationId: string) {
@@ -129,5 +136,6 @@ export async function configuracaoDoHospital(
     gadPhqSomenteAcimaDoCorteDT:
       salva?.gadPhqSomenteAcimaDoCorteDT ?? CONFIGURACAO_PADRAO.gadPhqSomenteAcimaDoCorteDT,
     checkinSemanalAtivo: salva?.checkinSemanalAtivo ?? CONFIGURACAO_PADRAO.checkinSemanalAtivo,
+    tdPorFormulario: salva?.tdPorFormulario ?? CONFIGURACAO_PADRAO.tdPorFormulario,
   };
 }

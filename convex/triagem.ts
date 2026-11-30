@@ -17,8 +17,18 @@
 import { ConvexError, v } from 'convex/values';
 import { internal } from './_generated/api';
 import type { Doc, Id } from './_generated/dataModel';
-import { internalMutation, type MutationCtx, type QueryCtx } from './_generated/server';
-import { MENSAGEM_EQUIPE_VAI_AJUDAR, type MensagemRecebida } from './canal';
+import {
+  internalMutation,
+  internalQuery,
+  type MutationCtx,
+  type QueryCtx,
+} from './_generated/server';
+import {
+  formularioTdDisponivel,
+  MENSAGEM_EQUIPE_VAI_AJUDAR,
+  type MensagemRecebida,
+  type RespostaFormulario,
+} from './canal';
 import { configuracaoDoHospital, type ConfiguracaoTriagem } from './lib/configuracaoTriagem';
 import {
   ORDEM_PRIORIDADE,
@@ -39,6 +49,16 @@ import {
   type ConteudoProtocolo,
   type Resposta,
 } from './lib/protocolo';
+import {
+  dadosDoFormulario,
+  LEMBRETE_FORMULARIO,
+  PRIMEIRA_TELA,
+  respostasDoFormulario,
+  resumoParaSimulador,
+  TEXTO_BOTAO_FORMULARIO,
+  textoDaMensagemDoFormulario,
+  tokenDoFormulario,
+} from './lib/formularioTermometro';
 import { normalizarTexto } from './lib/texto';
 import { MENSAGEM_CRISE, temConsentimentoAtual } from './pacientes';
 
@@ -50,16 +70,17 @@ const LOTE_SEMANAL = 25;
 /** WhatsApp limit for the text of a message with buttons or a list. */
 const MAX_CORPO_PERGUNTA = 1024;
 
-const PERGUNTA_NOME = 'Para começar, qual é o seu nome completo?';
-const PERGUNTA_APELIDO = 'Obrigado! E como você gosta de ser chamada?';
-const PERGUNTA_PRONTUARIO =
-  'Qual é o número do seu prontuário no hospital? Ele aparece na carteirinha ou nos papéis do hospital. Se não souber, responda NÃO SEI.';
+/** Sign-up in a single question: name and, if she knows it, the record number (decided 30/11). */
+const PERGUNTA_CADASTRO =
+  'Para começar, escreva seu nome completo e, se souber, o número do seu prontuário.';
 const PEDIR_TEXTO = 'Não consegui ler sua resposta. Por favor, escreva com letras.';
 /** The fixed reply is not sent while the team is talking to her (message in the last 24h). */
 const JANELA_CONVERSA_EQUIPE_MS = 24 * 60 * 60 * 1000;
 const MENSAGENS_OLHADAS = 30;
 /** Typed answers in a row that could not be read before the team takes over. */
 const MAX_TENTATIVAS_INVALIDAS = 3;
+/** Thermometer form not finished after this: the team is told on the site. */
+const PRAZO_FORMULARIO_MS = 24 * 60 * 60 * 1000;
 
 // ---------------------------------------------------------------------------
 // Called by convex/pacientes.ts
@@ -72,7 +93,7 @@ export async function depoisDoAceite(ctx: MutationCtx, paciente: Doc<'pacientes'
     return;
   }
   await ctx.db.patch('pacientes', paciente._id, { etapaCadastro: 'nome' });
-  await enviarTexto(ctx, paciente.telefone, `Obrigado pelo aceite! ${PERGUNTA_NOME}`);
+  await enviarTexto(ctx, paciente.telefone, `Obrigado pelo aceite! ${PERGUNTA_CADASTRO}`);
 }
 
 /** Every message of a patient who has accepted the current term (already stored as history). */
@@ -82,7 +103,8 @@ export async function tratarMensagemDepoisDoAceite(
   mensagem: MensagemRecebida
 ) {
   if (paciente.etapaCadastro) {
-    await tratarCadastro(ctx, paciente, paciente.etapaCadastro, mensagem.texto);
+    // Older sign-ups waiting for "apelido" or "prontuario" also get the single question now.
+    await tratarCadastro(ctx, paciente, mensagem.texto);
     return;
   }
   const checkin = paciente.checkinAtualId
@@ -92,10 +114,15 @@ export async function tratarMensagemDepoisDoAceite(
     await tratarRespostaDaTriagem(ctx, paciente, checkin, mensagem);
     return;
   }
+  // A form finished after the triage was closed (or a second time): nothing to do.
+  if (mensagem.formulario) {
+    console.warn('[triagem] formulário recebido sem triagem em andamento: ignorado');
+    return;
+  }
   // Accepted before sign-up existed: start it now.
   if (!paciente.cadastroConcluidoEm) {
     await ctx.db.patch('pacientes', paciente._id, { etapaCadastro: 'nome' });
-    await enviarTexto(ctx, paciente.telefone, PERGUNTA_NOME);
+    await enviarTexto(ctx, paciente.telefone, PERGUNTA_CADASTRO);
   }
   // Not an answer to anything: fixed reply with the hospital channel (editable on Configurações),
   // unless someone from the team wrote to her in the last 24h (that conversation is on the site).
@@ -126,22 +153,14 @@ export async function perguntaDeTextoEmAberto(
   ctx: MutationCtx,
   paciente: Doc<'pacientes'>
 ): Promise<string | null> {
-  switch (paciente.etapaCadastro) {
-    case 'nome':
-      return PERGUNTA_NOME;
-    case 'apelido':
-      return PERGUNTA_APELIDO;
-    case 'prontuario':
-      return PERGUNTA_PRONTUARIO;
-    default:
-      break;
-  }
+  if (paciente.etapaCadastro) return PERGUNTA_CADASTRO;
   const checkin = paciente.checkinAtualId
     ? await ctx.db.get('checkins', paciente.checkinAtualId)
     : null;
   if (checkin?.situacao !== 'em_andamento' || checkin.selecaoPendente || !checkin.protocoloId) {
     return null;
   }
+  if (checkin.formularioTd?.situacao === 'aguardando') return LEMBRETE_FORMULARIO;
   const protocolo = await ctx.db.get('protocolosTriagem', checkin.protocoloId);
   const etapa = protocolo?.etapas[checkin.proximaPergunta];
   if (!protocolo || !etapa || etapa.tipo === 'escolha') return null;
@@ -149,9 +168,17 @@ export async function perguntaDeTextoEmAberto(
   return textoDaEtapa(protocolo, checkin.proximaPergunta, configuracao, undefined, true);
 }
 
-/** She wrote a risk word (the crisis message was already sent by convex/pacientes.ts). */
-export async function registrarPalavraDeRisco(ctx: MutationCtx, paciente: Doc<'pacientes'>) {
+/**
+ * She wrote a risk word (the crisis message was already sent by convex/pacientes.ts). If it was
+ * in the thermometer form, its answers are kept on the triage before it stops.
+ */
+export async function registrarPalavraDeRisco(
+  ctx: MutationCtx,
+  paciente: Doc<'pacientes'>,
+  formulario?: RespostaFormulario | null
+) {
   if (!paciente.organizationId) return;
+  if (formulario) await guardarFormularioSemAvancar(ctx, paciente, formulario);
   await interromperCheckin(ctx, paciente, 'palavra_de_risco');
   await ctx.db.insert('alertasPaciente', {
     pacienteId: paciente._id,
@@ -160,6 +187,34 @@ export async function registrarPalavraDeRisco(ctx: MutationCtx, paciente: Doc<'p
     criadoEm: Date.now(),
   });
   await colocarNaFila(ctx, paciente._id, 'urgente', 'risco');
+}
+
+async function guardarFormularioSemAvancar(
+  ctx: MutationCtx,
+  paciente: Doc<'pacientes'>,
+  formulario: RespostaFormulario
+) {
+  const checkin = paciente.checkinAtualId
+    ? await ctx.db.get('checkins', paciente.checkinAtualId)
+    : null;
+  if (
+    checkin?.situacao !== 'em_andamento' ||
+    checkin.formularioTd?.situacao !== 'aguardando' ||
+    formulario.token !== tokenDoFormulario(checkin._id) ||
+    !checkin.protocoloId
+  ) {
+    return;
+  }
+  const protocolo = await ctx.db.get('protocolosTriagem', checkin.protocoloId);
+  const respostas = protocolo
+    ? respostasDoFormulario(protocolo, formulario.campos, Date.now())
+    : null;
+  if (!respostas) return;
+  await ctx.db.patch('checkins', checkin._id, {
+    respostas,
+    proximaPergunta: respostas.length,
+    formularioTd: { ...checkin.formularioTd, situacao: 'respondido' },
+  });
 }
 
 // ---------------------------------------------------------------------------
@@ -188,45 +243,70 @@ export async function registrarQueRoboNaoEntendeu(ctx: MutationCtx, telefone: st
 // Sign-up
 // ---------------------------------------------------------------------------
 
-async function tratarCadastro(
-  ctx: MutationCtx,
-  paciente: Doc<'pacientes'>,
-  etapa: NonNullable<Doc<'pacientes'>['etapaCadastro']>,
-  textoRecebido: string
-) {
-  const texto = textoRecebido.trim().replace(/\s+/g, ' ');
-  if (!texto) {
+async function tratarCadastro(ctx: MutationCtx, paciente: Doc<'pacientes'>, texto: string) {
+  const cadastro = separarNomeEProntuario(texto);
+  if (!cadastro) {
     await enviarTexto(ctx, paciente.telefone, PEDIR_TEXTO);
     return;
   }
-  switch (etapa) {
-    case 'nome':
-      await ctx.db.patch('pacientes', paciente._id, {
-        nomeCompleto: texto.slice(0, MAX_NOME),
-        etapaCadastro: 'apelido',
-      });
-      await enviarTexto(ctx, paciente.telefone, PERGUNTA_APELIDO);
-      return;
-    case 'apelido':
-      await ctx.db.patch('pacientes', paciente._id, {
-        apelido: texto.slice(0, MAX_APELIDO),
-        etapaCadastro: 'prontuario',
-      });
-      await enviarTexto(ctx, paciente.telefone, PERGUNTA_PRONTUARIO);
-      return;
-    case 'prontuario': {
-      // "não sei", or anything without a number, means she does not know it.
-      const sabe = normalizarTexto(texto) !== 'nao sei' && /\d/.test(texto);
-      await ctx.db.patch('pacientes', paciente._id, {
-        prontuario: sabe ? texto.slice(0, MAX_PRONTUARIO) : undefined,
-        etapaCadastro: undefined,
-        cadastroConcluidoEm: Date.now(),
-      });
-      const apelido = paciente.apelido ? `, ${paciente.apelido}` : '';
-      await iniciarTriagem(ctx, paciente._id, 'cadastro', `Obrigado${apelido}!`);
-      return;
-    }
-  }
+  await ctx.db.patch('pacientes', paciente._id, {
+    nomeCompleto: cadastro.nome.slice(0, MAX_NOME),
+    apelido: cadastro.apelido.slice(0, MAX_APELIDO),
+    prontuario: cadastro.prontuario?.slice(0, MAX_PRONTUARIO),
+    etapaCadastro: undefined,
+    cadastroConcluidoEm: Date.now(),
+  });
+  await iniciarTriagem(ctx, paciente._id, 'cadastro', `Obrigado, ${cadastro.apelido}!`);
+}
+
+/** Words around the name or the number that are not part of the name ("meu nome é", "prontuário"). */
+const PALAVRAS_DO_CADASTRO = new Set([
+  'meu',
+  'minha',
+  'nome',
+  'e',
+  'o',
+  'a',
+  'eu',
+  'sou',
+  'me',
+  'chamo',
+  'prontuario',
+  'numero',
+  'n',
+  'no',
+  'nro',
+  'num',
+  'registro',
+  'do',
+  'da',
+  'de',
+  'nao',
+  'sei',
+]);
+
+/**
+ * "Maria da Silva Souza, prontuário 123.456-7" → name "Maria da Silva Souza", nickname "Maria",
+ * record "123.456-7". The record is the first group of digits (dots, dashes and slashes inside it
+ * are kept); with no digits it stays empty. `null` when no name is left (no letters).
+ */
+export function separarNomeEProntuario(
+  texto: string
+): { nome: string; apelido: string; prontuario?: string } | null {
+  const limpo = texto.trim().replace(/\s+/g, ' ');
+  const numero = /\d(?:[\d./-]*\d)?/.exec(limpo);
+  const semNumero = limpo.replace(/\d(?:[\d./-]*\d)?/g, ' ');
+  // Words of the name, keeping accents; filler words only at the start and at the end.
+  const palavras = semNumero
+    .split(/[\s,;:()]+/)
+    .map((palavra) => palavra.replace(/^[^\p{L}]+|[^\p{L}]+$/gu, ''))
+    .filter((palavra) => /\p{L}/u.test(palavra));
+  const ehDoCadastro = (palavra: string) => PALAVRAS_DO_CADASTRO.has(normalizarTexto(palavra));
+  while (palavras.length > 0 && ehDoCadastro(palavras[0])) palavras.shift();
+  while (palavras.length > 0 && ehDoCadastro(palavras[palavras.length - 1])) palavras.pop();
+  if (palavras.length === 0) return null;
+  const nome = palavras.join(' ');
+  return { nome, apelido: palavras[0], ...(numero ? { prontuario: numero[0] } : {}) };
 }
 
 // ---------------------------------------------------------------------------
@@ -264,6 +344,10 @@ async function iniciarTriagem(
   await interromperCheckin(ctx, paciente, 'sem_resposta');
   const protocolo = await obterProtocoloAtual(ctx);
   const configuracao = await configuracaoDoHospital(ctx, paciente.organizationId);
+  const agora = Date.now();
+  // The thermometer goes as a form (WhatsApp Flow) when it is on and possible; else by messages.
+  const dadosFormulario =
+    configuracao.tdPorFormulario && formularioTdDisponivel() ? dadosDoFormulario(protocolo) : null;
   const checkinId = await ctx.db.insert('checkins', {
     pacienteId,
     organizationId: paciente.organizationId,
@@ -277,11 +361,152 @@ async function iniciarTriagem(
     respostas: [],
     pontuacao: 0,
     teveRisco: false,
-    iniciadoEm: Date.now(),
+    iniciadoEm: agora,
+    ...(dadosFormulario
+      ? { formularioTd: { enviadoEm: agora, situacao: 'aguardando' as const } }
+      : {}),
   });
   await ctx.db.patch('pacientes', pacienteId, { checkinAtualId: checkinId });
+  if (dadosFormulario) {
+    await ctx.runMutation(internal.canal.enviarFormulario, {
+      telefone: paciente.telefone,
+      formulario: 'termometro',
+      texto: textoDaMensagemDoFormulario(saudacao),
+      textoBotao: TEXTO_BOTAO_FORMULARIO,
+      token: tokenDoFormulario(checkinId),
+      primeiraTela: PRIMEIRA_TELA,
+      dados: dadosFormulario,
+    });
+    // Not finished in 24 h: the team is told on the site (as when the bot did not understand).
+    await ctx.scheduler.runAfter(PRAZO_FORMULARIO_MS, internal.triagem.verificarFormularioTd, {
+      checkinId,
+    });
+    return;
+  }
   const introducao = `${saudacao} Agora vou fazer algumas perguntas para a equipe de psicologia entender como você está.`;
   await enviarEtapa(ctx, paciente.telefone, protocolo, 0, configuracao, introducao);
+}
+
+/**
+ * 24 h after the thermometer form was sent: still not finished → alert on the record and the case
+ * in the queue with "precisa da equipe". The form stays open: if she finishes it later, the
+ * triage goes on.
+ */
+export const verificarFormularioTd = internalMutation({
+  args: { checkinId: v.id('checkins') },
+  returns: v.null(),
+  handler: async (ctx, args) => {
+    const checkin = await ctx.db.get('checkins', args.checkinId);
+    const formulario = checkin?.formularioTd;
+    if (
+      !checkin ||
+      checkin.situacao !== 'em_andamento' ||
+      formulario?.situacao !== 'aguardando' ||
+      formulario.avisoEquipeEm
+    ) {
+      return null;
+    }
+    const agora = Date.now();
+    await ctx.db.patch('checkins', checkin._id, {
+      formularioTd: { ...formulario, avisoEquipeEm: agora },
+    });
+    await ctx.db.insert('alertasPaciente', {
+      pacienteId: checkin.pacienteId,
+      organizationId: checkin.organizationId,
+      tipo: 'formulario_sem_resposta',
+      checkinId: checkin._id,
+      criadoEm: agora,
+    });
+    await colocarNaFila(ctx, checkin.pacienteId, undefined, 'nao_entendeu');
+    return null;
+  },
+});
+
+/**
+ * While the thermometer form is open. Returns `true` when the message must go on as a typed
+ * answer to the thermometer (she typed the number instead of opening the form).
+ */
+async function tratarEnquantoFormularioAberto(
+  ctx: MutationCtx,
+  paciente: Doc<'pacientes'>,
+  checkin: Doc<'checkins'>,
+  protocolo: ConteudoProtocolo,
+  configuracao: ConfiguracaoTriagem,
+  mensagem: MensagemRecebida
+): Promise<boolean> {
+  const formulario = checkin.formularioTd;
+  if (!formulario) return true;
+  const trocarPorTexto = async () => {
+    await ctx.db.patch('checkins', checkin._id, {
+      formularioTd: { ...formulario, situacao: 'trocado_por_texto' },
+      tentativasInvalidas: 0,
+    });
+  };
+
+  if (mensagem.formulario) {
+    if (mensagem.formulario.token !== tokenDoFormulario(checkin._id)) {
+      console.warn('[triagem] formulário de outra triagem: ignorado');
+      return false;
+    }
+    const respostas = respostasDoFormulario(protocolo, mensagem.formulario.campos, Date.now());
+    if (!respostas) {
+      await trocarPorTexto();
+      await enviarEtapa(
+        ctx,
+        paciente.telefone,
+        protocolo,
+        0,
+        configuracao,
+        'Não consegui ler as respostas do formulário. Vamos continuar por mensagens.'
+      );
+      return false;
+    }
+    await ctx.db.patch('checkins', checkin._id, {
+      formularioTd: { ...formulario, situacao: 'respondido' },
+    });
+    // Same path as the typed answers: the last DT answer decides what comes next (cut-off).
+    const ultima = respostas[respostas.length - 1];
+    await avancar(
+      ctx,
+      paciente,
+      { ...checkin, respostas: respostas.slice(0, -1), proximaPergunta: respostas.length - 1 },
+      protocolo,
+      configuracao,
+      ultima
+    );
+    return false;
+  }
+
+  if (normalizarTexto(mensagem.texto) === 'texto') {
+    await trocarPorTexto();
+    await enviarEtapa(
+      ctx,
+      paciente.telefone,
+      protocolo,
+      0,
+      configuracao,
+      'Tudo bem, vamos por mensagens.'
+    );
+    return false;
+  }
+  const primeira = protocolo.etapas[0];
+  if (
+    primeira?.tipo === 'numero' &&
+    lerNumero(mensagem.texto, primeira.minimo, primeira.maximo) !== null
+  ) {
+    // She typed the thermometer number: go on by messages from here.
+    await trocarPorTexto();
+    return true;
+  }
+  const tentativas = (checkin.tentativasInvalidas ?? 0) + 1;
+  if (tentativas >= MAX_TENTATIVAS_INVALIDAS) {
+    await enviarTexto(ctx, paciente.telefone, MENSAGEM_EQUIPE_VAI_AJUDAR);
+    await registrarQueRoboNaoEntendeu(ctx, paciente.telefone);
+    return false;
+  }
+  await ctx.db.patch('checkins', checkin._id, { tentativasInvalidas: tentativas });
+  await enviarTexto(ctx, paciente.telefone, LEMBRETE_FORMULARIO);
+  return false;
 }
 
 /**
@@ -392,6 +617,20 @@ async function tratarRespostaDaTriagem(
     return;
   }
   const configuracao = await configuracaoDoHospital(ctx, checkin.organizationId);
+  if (checkin.formularioTd?.situacao === 'aguardando') {
+    const seguirComoTexto = await tratarEnquantoFormularioAberto(
+      ctx,
+      paciente,
+      checkin,
+      protocolo,
+      configuracao,
+      mensagem
+    );
+    if (!seguirComoTexto) return;
+  } else if (mensagem.formulario) {
+    console.warn('[triagem] formulário recebido sem formulário em aberto: ignorado');
+    return;
+  }
   const agora = Date.now();
   const prefixoDaEtapa = `${PREFIXO_OPCAO_CHECKIN}${etapa.id}:`;
   const opcao = mensagem.opcaoEscolhida?.startsWith(prefixoDaEtapa)
@@ -806,6 +1045,35 @@ export const publicarProtocolo = internalMutation({
       ...args.protocolo,
       publicadoEm: Date.now(),
     });
+  },
+});
+
+/**
+ * For the simulator (script/simular-formulario.mjs): the open thermometer form of a patient, with
+ * its token and how many items each category has. Simulated mode only.
+ */
+export const formularioTdEmAberto = internalQuery({
+  args: { telefone: v.string() },
+  returns: v.union(
+    v.null(),
+    v.object({
+      token: v.string(),
+      nota: v.object({ minimo: v.number(), maximo: v.number() }),
+      itensPorCategoria: v.array(v.number()),
+    })
+  ),
+  handler: async (ctx, args) => {
+    const paciente = await ctx.db
+      .query('pacientes')
+      .withIndex('by_telefone', (q) => q.eq('telefone', args.telefone))
+      .unique();
+    const checkin = paciente?.checkinAtualId
+      ? await ctx.db.get('checkins', paciente.checkinAtualId)
+      : null;
+    if (checkin?.formularioTd?.situacao !== 'aguardando' || !checkin.protocoloId) return null;
+    const protocolo = await ctx.db.get('protocolosTriagem', checkin.protocoloId);
+    const resumo = protocolo ? resumoParaSimulador(protocolo) : null;
+    return resumo ? { token: tokenDoFormulario(checkin._id), ...resumo } : null;
   },
 });
 

@@ -23,6 +23,13 @@ export const perguntaValidator = v.union(
   })
 );
 
+/** One option of a form list (WhatsApp Flow radio buttons or checkboxes). */
+export const itemFormularioValidator = v.object({
+  id: v.string(),
+  title: v.string(),
+  description: v.optional(v.string()),
+});
+
 /** Provider-neutral outgoing message. `convex/canal.ts` turns it into the WhatsApp payload. */
 export const mensagemSaidaValidator = v.union(
   v.object({ tipo: v.literal('texto'), texto: v.string() }),
@@ -41,6 +48,20 @@ export const mensagemSaidaValidator = v.union(
     organizationId: v.string(),
     legenda: v.string(),
     nomeArquivo: v.string(),
+  }),
+  // A WhatsApp Flow (form) without our own server: the answers come back to the webhook when she
+  // finishes it. The Flow ID comes from the environment when it is delivered (convex/canal.ts).
+  v.object({
+    tipo: v.literal('formulario'),
+    /** Which form: today only the Distress Thermometer. */
+    formulario: v.literal('termometro'),
+    texto: v.string(),
+    textoBotao: v.string(),
+    /** Comes back with the answers, to match them to the check-in. */
+    token: v.string(),
+    primeiraTela: v.string(),
+    /** Texts and item lists shown on the screens (from the published protocol). */
+    dados: v.record(v.string(), v.union(v.string(), v.array(itemFormularioValidator))),
   })
 );
 
@@ -275,6 +296,7 @@ const schema = defineSchema({
     regra: v.optional(regraValidator),
     gadPhqSomenteAcimaDoCorteDT: v.optional(v.boolean()),
     checkinSemanalAtivo: v.optional(v.boolean()),
+    tdPorFormulario: v.optional(v.boolean()),
     atualizadoEm: v.number(),
     atualizadoPor: v.optional(v.id('users')),
   }).index('by_organizationId', ['organizationId']),
@@ -310,6 +332,22 @@ const schema = defineSchema({
     selecaoPendente: v.optional(v.array(v.number())),
     /** Typed answers in a row that could not be read (3 → the team takes over). */
     tentativasInvalidas: v.optional(v.number()),
+    /**
+     * Distress Thermometer sent as a WhatsApp Flow (form). `aguardando` until she finishes it;
+     * `trocado_por_texto` when it went on by messages (she typed instead, or the form failed).
+     */
+    formularioTd: v.optional(
+      v.object({
+        enviadoEm: v.number(),
+        situacao: v.union(
+          v.literal('aguardando'),
+          v.literal('respondido'),
+          v.literal('trocado_por_texto')
+        ),
+        /** The team was told on the site that she did not finish it in 24 h. */
+        avisoEquipeEm: v.optional(v.number()),
+      })
+    ),
     // OLD example-scale check-ins.
     escalaId: v.optional(v.id('escalasTriagem')),
     escalaVersao: v.optional(v.string()),
@@ -343,7 +381,9 @@ const schema = defineSchema({
     tipo: v.union(
       v.literal('resposta_de_risco'),
       v.literal('palavra_de_risco'),
-      v.literal('robo_nao_entendeu')
+      v.literal('robo_nao_entendeu'),
+      /** She did not finish the Distress Thermometer form in 24 h. */
+      v.literal('formulario_sem_resposta')
     ),
     checkinId: v.optional(v.id('checkins')),
     criadoEm: v.number(),

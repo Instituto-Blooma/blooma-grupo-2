@@ -62,9 +62,9 @@ Boas-vindas da primeira conversa, mensagem final da triagem, explicação da lis
 
 Regras em [`convex/triagem.ts`](../../convex/triagem.ts), [`convex/lib/protocolo.ts`](../../convex/lib/protocolo.ts) e [`convex/lib/configuracaoTriagem.ts`](../../convex/lib/configuracaoTriagem.ts):
 
-1. **Cadastro** (logo depois do aceite): o robô pergunta o nome completo, depois como ela gosta de ser chamada e depois o número do prontuário ("NÃO SEI" vale). A equipe pode corrigir no site.
-2. **Termômetro de Distresse (DT)**: ela responde com um número inteiro de 0 a 10 ("5" ou "cinco").
-3. **Lista de problemas do DT**: antes do primeiro grupo vem a explicação (editável). Em cada grupo (práticos, familiares, emocionais, espiritual/religioso, físicos), ela escreve os números dos itens ("1, 3") ou "nenhum", e o robô confirma com "Certo" / "Corrigir". Depois vem a pergunta aberta "Outros problemas".
+1. **Cadastro** (logo depois do aceite), numa pergunta só: "Para começar, escreva seu nome completo e, se souber, o número do seu prontuário." O robô separa o nome do número (o apelido passa a ser o primeiro nome; sem número, o prontuário fica vazio). Resposta sem letras: ele pede de novo. A equipe pode corrigir no site.
+2. **Termômetro de Distresse (DT) por formulário** (WhatsApp Flow): uma mensagem com o botão _Responder_ abre o formulário, com uma tela para a nota de 0 a 10, uma tela por grupo de problemas (práticos, familiares, emocionais, espiritual/religioso, físicos), com caixas para marcar vários itens, e uma tela final com "Outros problemas" (opcional). As respostas chegam quando ela toca em _Enviar_. Veja [Formulário do Termômetro](#formulário-do-termômetro-whatsapp-flow).
+3. **Reserva por mensagens** (como antes): se o formulário estiver desligado em Configurações, se ainda não existir na conta da Meta, ou se ela escrever TEXTO (ou digitar a nota) em vez de abrir o formulário, o termômetro vai por mensagens: ela escreve o número de 0 a 10; em cada grupo, escreve os números dos itens ("1, 3") ou "nenhum", e o robô confirma com "Certo" / "Corrigir"; depois vem "Outros problemas".
 4. **GAD-7 e PHQ-9**: só quando o termômetro fica no corte ou acima (configurável). Cada pergunta tem 4 opções (Nenhuma vez = 0, Vários dias = 1, Mais da metade dos dias = 2, Quase todos os dias = 3); ela toca ou digita.
 5. **Pergunta 9 do PHQ-9** acima de "Nenhuma vez": o caso fica urgente e a equipe é avisada assim que o PHQ-9 termina; ela recebe o CVV (188) e o SAMU (192).
 6. **Palavra de risco escrita**: o robô manda o CVV e o SAMU na hora, a triagem em andamento para e o caso fica urgente.
@@ -143,6 +143,34 @@ pnpm run dados:apagar-teste --tudo   # também códigos de hospital, palavras de
 
 O comando se recusa a rodar se o WhatsApp real estiver ligado (com `WHATSAPP_TOKEN`).
 
+## Formulário do Termômetro (WhatsApp Flow)
+
+O arquivo do formulário é [`flow-termometro.json`](./flow-termometro.json). É um Flow **sem servidor próprio** (sem `data_exchange`): os textos das telas vão junto com a mensagem, saindo do protocolo publicado (enquanto o texto oficial não chega, os textos de rascunho "[TEXTO OFICIAL PENDENTE: …]"), e as respostas chegam ao webhook quando ela termina. Os nomes das telas e dos campos estão em [`convex/lib/formularioTermometro.ts`](../../convex/lib/formularioTermometro.ts): se mudar um, mude o outro.
+
+- Se ela não terminar o formulário em **24 horas**, a ficha ganha o alerta "Não terminou o formulário do Termômetro em 24 horas" e o caso vai para a fila com o alerta cinza (como no "robô não entendeu"). O formulário continua aberto: se ela terminar depois, a triagem segue.
+- Se ela escrever outra coisa enquanto o formulário está aberto, o robô lembra de tocar em _Responder_ ou escrever TEXTO. Se digitar a nota (de 0 a 10), a triagem segue por mensagens a partir dali.
+- O que ela escreve em "Outros problemas" passa pela checagem de palavras de risco, como uma mensagem.
+- Em Configurações, o bloco **Termômetro de Distresse no WhatsApp** liga e desliga o formulário e mostra como o termômetro está indo agora.
+
+### Passo a passo para criar o formulário na Meta (adulto da Blooma)
+
+Precisa de acesso de administrador à conta do WhatsApp Business da Meta. Nada disso é feito pelo código, e nenhuma chave vai no repositório.
+
+1. Entre no [Gerenciador do WhatsApp](https://business.facebook.com/wa/manage/flows/) com a conta da Blooma e abra **Flows** (Fluxos) → **Criar Flow**.
+2. Dê o nome `termometro_distresse`, escolha a categoria **Pesquisa** (Survey) e o modelo **Nenhum** (sem endpoint, sem servidor).
+3. No editor, apague o JSON de exemplo e cole todo o conteúdo de [`flow-termometro.json`](./flow-termometro.json). Confira a prévia: devem aparecer 7 telas (Nota, 5 de problemas e Outros problemas) com os textos de exemplo. Se o editor reclamar da versão (`"version": "7.0"`), troque pela versão mais nova que ele oferecer e avise o grupo.
+4. Clique em **Salvar**. Para testar antes de publicar, use a prévia do editor ou envie para o seu número com o Flow em rascunho (veja o passo 6, com `WHATSAPP_FLOW_TD_MODO=draft`).
+5. Clique em **Publicar**. Depois de publicado, o Flow não pode mais ser editado (para mudar, é preciso criar outro). Copie o **ID do Flow** (um número, mostrado na lista de Flows).
+6. Coloque o ID numa variável de ambiente do Convex (no terminal, na pasta do projeto, ou no painel do Convex em _Settings → Environment Variables_):
+
+   ```bash
+   npx convex env set WHATSAPP_FLOW_TD_ID 1234567890123456
+   ```
+
+   Para testar o Flow ainda em rascunho: `npx convex env set WHATSAPP_FLOW_TD_MODO draft` (apague depois de publicar: `npx convex env remove WHATSAPP_FLOW_TD_MODO`).
+
+7. Pronto: as próximas triagens já mandam o formulário. Se algo der errado no celular, desligue o formulário em Configurações; o termômetro volta a ir por mensagens.
+
 ## Modo simulado
 
 Enquanto `WHATSAPP_TOKEN` ou `WHATSAPP_PHONE_NUMBER_ID` não estiverem definidos, nada sai de verdade: cada envio aparece nos logs do Convex como `[canal:simulado] enviaria {...}`, com o JSON exato que seria mandado à Meta. O texto das pacientes só aparece nos logs no modo simulado; no modo real, o log guarda só o nome do evento.
@@ -179,6 +207,22 @@ Sugestão de roteiro: `01-texto-oi` (a paciente escreve), depois o `enviarLista`
 | `06-audio`           | Mensagem de voz (tipo ainda não tratado) |
 | `07-status-entregue` | Aviso de entrega da Meta (é ignorado)    |
 
+Para simular outra paciente e outro texto ou botão, use `--telefone`, `--texto` e `--opcao` (com `--titulo`):
+
+```bash
+pnpm run whatsapp:simular 01-texto-oi --telefone 5511900000001 --texto "Oi, sou uma paciente do ACC"
+pnpm run whatsapp:simular 02-botao-tocado --telefone 5511900000001 --opcao termo_aceito --titulo Aceito
+pnpm run whatsapp:simular 01-texto-oi --telefone 5511900000001 --texto "Maria da Silva, prontuário 12345"
+```
+
+No modo simulado, o formulário do Termômetro aparece nos logs (`[canal:simulado] enviaria {..."type":"flow"...}`). Para simular a paciente terminando o formulário:
+
+```bash
+pnpm run whatsapp:formulario -- --telefone 5511900000001 --nota 7 --grupo1 1 --grupo3 1 --outros "dor nas costas"
+```
+
+`--nota` é a nota de 0 a 10; `--grupo1` a `--grupo5` são os números dos itens marcados em cada grupo; `--outros` é opcional. O script manda ao webhook a mesma mensagem (`nfm_reply`) que a Meta manda.
+
 ## Quando a conta da Meta existir
 
 Defina no Convex (`npx convex env set NOME valor`):
@@ -195,6 +239,8 @@ Defina no Convex (`npx convex env set NOME valor`):
 | `CANAL_CARTILHA_URL`           | Opcional. **Só reserva**: link público da cartilha enquanto o hospital não subiu o PDF. |
 | `CANAL_CARTILHA_NOME`          | Opcional. Nome do arquivo da cartilha de reserva (padrão `cartilha.pdf`).               |
 | `CANAL_TOLERAR_ERRO_DIGITACAO` | Opcional. `true` aceita um erro pequeno de digitação no nome da opção.                  |
+| `WHATSAPP_FLOW_TD_ID`          | ID do formulário do Termômetro criado na Meta. Sem ele, o termômetro vai por mensagens. |
+| `WHATSAPP_FLOW_TD_MODO`        | Opcional. `draft` para testar o formulário ainda em rascunho.                           |
 
 No painel da Meta, a URL do webhook é `<CONVEX_SITE_URL>/whatsapp/webhook`, com assinatura do campo `messages`. Também é preciso pedir a aprovação do modelo de aviso `nova_mensagem_equipe` (categoria "Utilidade", idioma português do Brasil) com **exatamente** este texto, que é o mesmo de `TEXTO_MODELO_AVISO` em `convex/canal.ts`:
 
