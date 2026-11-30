@@ -70,7 +70,10 @@ export function LinhasPacientes({
                   {linha.alertaRobo ? <SeloAlerta categoria="nao_entendeu" /> : null}
                 </div>
                 <div className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-muted-foreground">
-                  <span>{formatarTelefone(linha.telefone)}</span>
+                  {/* Without a name the phone is already the title: do not show it twice. */}
+                  {linha.nomeCompleto || linha.apelido ? (
+                    <span>{formatarTelefone(linha.telefone)}</span>
+                  ) : null}
                   {linha.ultimoCheckinEm !== null &&
                   (linha.ultimasNotas !== null || linha.ultimaPontuacao !== null) ? (
                     <span>

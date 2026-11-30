@@ -79,7 +79,8 @@ function CabecalhoFicha({ ficha, pacienteId }: { ficha: Ficha; pacienteId: Id<'p
         <SeloPrioridade prioridade={linha.prioridade} />
       </div>
       <p className="text-sm text-muted-foreground">
-        {formatarTelefone(linha.telefone)} ·{' '}
+        {/* Without a name the phone is already the title: do not show it twice. */}
+        {linha.nomeCompleto || linha.apelido ? `${formatarTelefone(linha.telefone)} · ` : ''}
         {linha.naFila && linha.situacaoCaso
           ? `${ROTULO_SITUACAO[linha.situacaoCaso]}${linha.responsavel ? ` com ${linha.responsavel}` : ''}`
           : 'Sem caso aberto'}
