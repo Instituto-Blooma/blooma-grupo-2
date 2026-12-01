@@ -6,33 +6,20 @@
 //   pnpm run demo:pacientes -- --hospital <slug>  # another hospital (its address/slug)
 //
 // Running it again recreates the same patients. To remove everything: pnpm run dados:apagar-teste
-import { execSync } from 'node:child_process';
-import { log, ROOT_DIR } from './lib.mjs';
+import { log, runConvexFunction } from './lib.mjs';
 
 const posicao = process.argv.indexOf('--hospital');
 const hospital = posicao > -1 ? process.argv[posicao + 1] : undefined;
 const args = hospital ? { hospital } : {};
 
-// Escaped double quotes work in both POSIX shells and Windows cmd.exe.
-const json = JSON.stringify(JSON.stringify(args));
-const cartilha = JSON.parse(
-  execSync(`npx convex run demonstracao:criarCartilhaDeTeste ${json}`, {
-    cwd: ROOT_DIR,
-    encoding: 'utf8',
-    stdio: ['ignore', 'pipe', 'inherit'],
-  }).trim() || '{}'
-);
+const cartilha = JSON.parse(runConvexFunction('demonstracao:criarCartilhaDeTeste', args) || '{}');
 log(
   'demo',
   cartilha.criada
     ? 'Cartilha de teste (PDF) criada para o hospital.'
     : 'O hospital já tem cartilha: ela foi mantida.'
 );
-const saida = execSync(`npx convex run demonstracao:criarPacientesFicticias ${json}`, {
-  cwd: ROOT_DIR,
-  encoding: 'utf8',
-  stdio: ['ignore', 'pipe', 'inherit'],
-});
+const saida = runConvexFunction('demonstracao:criarPacientesFicticias', args);
 const resultado = JSON.parse(saida.trim() || '{}');
 log(
   'demo',

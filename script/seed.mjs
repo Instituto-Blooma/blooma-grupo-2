@@ -1,6 +1,6 @@
 import { existsSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
-import { log, ROOT_DIR, runConvex } from './lib.mjs';
+import { log, ROOT_DIR, runConvexFunction } from './lib.mjs';
 
 function requireEnvLocal() {
   const envLocalPath = `${ROOT_DIR}/.env.local`;
@@ -12,11 +12,13 @@ function requireEnvLocal() {
 
 export function seedDevFixtures() {
   requireEnvLocal();
-  // Double-quoted + escaped JSON works in both POSIX shells and Windows cmd.exe.
-  const args = JSON.stringify(JSON.stringify({ name: 'Dev User' }));
-  runConvex(`npx convex run testing/e2e:seedAdminUser ${args}`, {
-    logLabel: 'Seeding dev admin user...',
-  });
+  runConvexFunction(
+    'testing/e2e:seedAdminUser',
+    { name: 'Dev User' },
+    {
+      logLabel: 'Seeding dev admin user...',
+    }
+  );
 }
 
 async function main() {

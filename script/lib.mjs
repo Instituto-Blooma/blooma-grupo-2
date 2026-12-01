@@ -1,4 +1,4 @@
-import { execSync, spawn } from 'node:child_process';
+import { execFileSync, execSync, spawn } from 'node:child_process';
 import { createHash, createPublicKey, generateKeyPair } from 'node:crypto';
 import {
   closeSync,
@@ -36,6 +36,36 @@ export function runConvex(command, { logLabel, cwd = ROOT_DIR } = {}) {
     encoding: 'utf8',
     stdio: ['ignore', 'pipe', 'inherit'],
   }).trim();
+}
+
+/**
+ * `convex run <function> <json>` with the JSON as an argv element.
+ * A shell command cannot quote that JSON for both POSIX sh and Windows cmd.exe:
+ * single quotes are literal on cmd.exe, and backslash-escaped quotes do not
+ * survive `cmd /d /s /c`. macOS and Linux still pass the same JSON string.
+ */
+export function runConvexFunction(
+  functionPath,
+  args = {},
+  { logLabel, cwd = ROOT_DIR, stdio = ['ignore', 'pipe', 'inherit'] } = {}
+) {
+  if (logLabel) {
+    log('convex', logLabel);
+  }
+  return execFileSync(
+    process.execPath,
+    [
+      join(ROOT_DIR, 'node_modules', 'convex', 'bin', 'main.js'),
+      'run',
+      functionPath,
+      JSON.stringify(args),
+    ],
+    {
+      cwd,
+      encoding: 'utf8',
+      stdio,
+    }
+  ).trim();
 }
 
 function pipeToLogFile(child, logFile) {

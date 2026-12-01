@@ -3,19 +3,12 @@
 //
 //   pnpm run dados:apagar-teste          # keeps hospital codes, risk words and consent terms
 //   pnpm run dados:apagar-teste --tudo   # also deletes hospital codes, risk words, terms and guides
-import { execSync } from 'node:child_process';
-import { log, ROOT_DIR } from './lib.mjs';
+import { log, runConvexFunction } from './lib.mjs';
 
 const incluirConfiguracao = process.argv.includes('--tudo');
 const args = { confirmar: 'APAGAR DADOS DE TESTE', incluirConfiguracao };
 
-// Escaped double quotes work in both POSIX shells and Windows cmd.exe.
-const json = JSON.stringify(JSON.stringify(args));
-const saida = execSync(`npx convex run pacientes:apagarDadosDeTeste ${json}`, {
-  cwd: ROOT_DIR,
-  encoding: 'utf8',
-  stdio: ['ignore', 'pipe', 'inherit'],
-});
+const saida = runConvexFunction('pacientes:apagarDadosDeTeste', args);
 log('dados', saida.trim());
 log(
   'dados',

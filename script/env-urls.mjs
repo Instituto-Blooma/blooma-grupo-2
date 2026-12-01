@@ -3,6 +3,7 @@ import fs from 'node:fs';
 import net from 'node:net';
 import path from 'node:path';
 import { convexEnvHas, readConvexEnv, setConvexEnvVar, unsetConvexEnvVar } from './convex-env.mjs';
+import { runConvexFunction } from './lib.mjs';
 import {
   DEFAULT_ENV_LOCAL_PATH,
   parseEnvFile,
@@ -476,10 +477,13 @@ export async function waitForConvexBackendPort(maxAttempts = 60) {
 export async function waitForConvexFunction(functionPath, maxAttempts = 60) {
   for (let attempt = 1; attempt <= maxAttempts; attempt += 1) {
     try {
-      execSync(`npx convex run ${functionPath} "{}"`, {
-        encoding: 'utf8',
-        stdio: ['ignore', 'pipe', 'pipe'],
-      });
+      runConvexFunction(
+        functionPath,
+        {},
+        {
+          stdio: ['ignore', 'pipe', 'pipe'],
+        }
+      );
       return true;
     } catch (error) {
       const output = `${error.stdout ?? ''}${error.stderr ?? ''}${error.message ?? ''}`;
