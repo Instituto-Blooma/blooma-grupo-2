@@ -23,13 +23,12 @@ import {
   type MutationCtx,
   type QueryCtx,
 } from './_generated/server';
+import { formularioTdDisponivel, type MensagemRecebida, type RespostaFormulario } from './canal';
 import {
-  formularioTdDisponivel,
-  MENSAGEM_EQUIPE_VAI_AJUDAR,
-  type MensagemRecebida,
-  type RespostaFormulario,
-} from './canal';
-import { configuracaoDoHospital, type ConfiguracaoTriagem } from './lib/configuracaoTriagem';
+  configuracaoDoHospital,
+  MENSAGEM_ROBO_NAO_ENTENDEU_PADRAO,
+  type ConfiguracaoTriagem,
+} from './lib/configuracaoTriagem';
 import {
   ORDEM_PRIORIDADE,
   ORDEM_SEM_PRIORIDADE,
@@ -215,18 +214,34 @@ async function guardarFormularioSemAvancar(
     proximaPergunta: respostas.length,
     formularioTd: { ...checkin.formularioTd, situacao: 'respondido' },
   });
+  await tirarDoFiltroDoFormulario(ctx, paciente);
+}
+
+/** She answered (or the triage stopped): out of the queue filter "Formulário sem resposta". */
+async function tirarDoFiltroDoFormulario(ctx: MutationCtx, paciente: Doc<'pacientes'>) {
+  const atual = await ctx.db.get('pacientes', paciente._id);
+  if (atual?.formularioPendenteDesde !== undefined) {
+    await ctx.db.patch('pacientes', paciente._id, { formularioPendenteDesde: undefined });
+  }
 }
 
 // ---------------------------------------------------------------------------
 // Called by convex/canal.ts
 // ---------------------------------------------------------------------------
 
-/** The bot gave up on a question (3 wrong answers in a row): the team must take over. */
+/**
+ * The bot gave up (3 answers in a row it could not read): she gets the hospital's message that
+ * points to its service channel (editable on Configurações), and the case goes to the queue.
+ */
 export async function registrarQueRoboNaoEntendeu(ctx: MutationCtx, telefone: string) {
   const paciente = await ctx.db
     .query('pacientes')
     .withIndex('by_telefone', (q) => q.eq('telefone', telefone))
     .unique();
+  const mensagem = paciente?.organizationId
+    ? (await configuracaoDoHospital(ctx, paciente.organizationId)).mensagemRoboNaoEntendeu
+    : MENSAGEM_ROBO_NAO_ENTENDEU_PADRAO;
+  await enviarTexto(ctx, telefone, mensagem);
   if (!paciente?.organizationId) return;
   await interromperCheckin(ctx, paciente, 'robo_nao_entendeu');
   await ctx.db.insert('alertasPaciente', {
@@ -388,9 +403,9 @@ async function iniciarTriagem(
 }
 
 /**
- * 24 h after the thermometer form was sent: still not finished → alert on the record and the case
- * in the queue with "precisa da equipe". The form stays open: if she finishes it later, the
- * triage goes on.
+ * 24 h after the thermometer form was sent: still not finished → she shows in the queue filter
+ * "Formulário sem resposta" (no alert, no case). The form stays open: if she finishes it later,
+ * the triage goes on.
  */
 export const verificarFormularioTd = internalMutation({
   args: { checkinId: v.id('checkins') },
@@ -406,18 +421,12 @@ export const verificarFormularioTd = internalMutation({
     ) {
       return null;
     }
-    const agora = Date.now();
     await ctx.db.patch('checkins', checkin._id, {
-      formularioTd: { ...formulario, avisoEquipeEm: agora },
+      formularioTd: { ...formulario, avisoEquipeEm: Date.now() },
     });
-    await ctx.db.insert('alertasPaciente', {
-      pacienteId: checkin.pacienteId,
-      organizationId: checkin.organizationId,
-      tipo: 'formulario_sem_resposta',
-      checkinId: checkin._id,
-      criadoEm: agora,
+    await ctx.db.patch('pacientes', checkin.pacienteId, {
+      formularioPendenteDesde: formulario.enviadoEm,
     });
-    await colocarNaFila(ctx, checkin.pacienteId, undefined, 'nao_entendeu');
     return null;
   },
 });
@@ -441,6 +450,7 @@ async function tratarEnquantoFormularioAberto(
       formularioTd: { ...formulario, situacao: 'trocado_por_texto' },
       tentativasInvalidas: 0,
     });
+    await tirarDoFiltroDoFormulario(ctx, paciente);
   };
 
   if (mensagem.formulario) {
@@ -464,6 +474,7 @@ async function tratarEnquantoFormularioAberto(
     await ctx.db.patch('checkins', checkin._id, {
       formularioTd: { ...formulario, situacao: 'respondido' },
     });
+    await tirarDoFiltroDoFormulario(ctx, paciente);
     // Same path as the typed answers: the last DT answer decides what comes next (cut-off).
     const ultima = respostas[respostas.length - 1];
     await avancar(
@@ -500,7 +511,6 @@ async function tratarEnquantoFormularioAberto(
   }
   const tentativas = (checkin.tentativasInvalidas ?? 0) + 1;
   if (tentativas >= MAX_TENTATIVAS_INVALIDAS) {
-    await enviarTexto(ctx, paciente.telefone, MENSAGEM_EQUIPE_VAI_AJUDAR);
     await registrarQueRoboNaoEntendeu(ctx, paciente.telefone);
     return false;
   }
@@ -772,7 +782,6 @@ async function respostaInvalida(
 ) {
   const tentativas = (checkin.tentativasInvalidas ?? 0) + 1;
   if (tentativas >= MAX_TENTATIVAS_INVALIDAS) {
-    await enviarTexto(ctx, paciente.telefone, MENSAGEM_EQUIPE_VAI_AJUDAR);
     await registrarQueRoboNaoEntendeu(ctx, paciente.telefone);
     return;
   }
@@ -920,7 +929,10 @@ async function interromperCheckin(
       motivoInterrupcao: motivo,
     });
   }
-  await ctx.db.patch('pacientes', paciente._id, { checkinAtualId: undefined });
+  await ctx.db.patch('pacientes', paciente._id, {
+    checkinAtualId: undefined,
+    formularioPendenteDesde: undefined,
+  });
 }
 
 // ---------------------------------------------------------------------------

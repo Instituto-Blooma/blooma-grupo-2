@@ -201,8 +201,22 @@ const schema = defineSchema({
     alertaRisco: v.optional(v.boolean()),
     /** Open case has the "bot did not understand her" alert: queue filter. */
     alertaRobo: v.optional(v.boolean()),
+    /**
+     * When the Distress Thermometer form was sent, once 24 h passed without an answer (queue filter
+     * "Formulário sem resposta"). Cleared when she answers or the triage stops.
+     */
+    formularioPendenteDesde: v.optional(v.number()),
   })
     .index('by_telefone', ['telefone'])
+    .index('by_organizationId_and_naFila_and_naFilaDesde', [
+      'organizationId',
+      'naFila',
+      'naFilaDesde',
+    ])
+    .index('by_organizationId_and_formularioPendenteDesde', [
+      'organizationId',
+      'formularioPendenteDesde',
+    ])
     .index('by_organizationId', ['organizationId'])
     .index('by_organizationId_and_exclusaoPedidaEm', ['organizationId', 'exclusaoPedidaEm'])
     .index('by_organizationId_and_naFila_and_ordemFila_and_naFilaDesde', [
@@ -292,6 +306,7 @@ const schema = defineSchema({
     mensagemFinal: v.optional(v.string()),
     explicacaoListaProblemas: v.optional(v.string()),
     mensagemLivre: v.optional(v.string()),
+    mensagemRoboNaoEntendeu: v.optional(v.string()),
     cortes: v.optional(cortesValidator),
     regra: v.optional(regraValidator),
     gadPhqSomenteAcimaDoCorteDT: v.optional(v.boolean()),
@@ -344,7 +359,7 @@ const schema = defineSchema({
           v.literal('respondido'),
           v.literal('trocado_por_texto')
         ),
-        /** The team was told on the site that she did not finish it in 24 h. */
+        /** 24 h passed without an answer: she shows in the queue filter (no alert). */
         avisoEquipeEm: v.optional(v.number()),
       })
     ),
@@ -381,9 +396,7 @@ const schema = defineSchema({
     tipo: v.union(
       v.literal('resposta_de_risco'),
       v.literal('palavra_de_risco'),
-      v.literal('robo_nao_entendeu'),
-      /** She did not finish the Distress Thermometer form in 24 h. */
-      v.literal('formulario_sem_resposta')
+      v.literal('robo_nao_entendeu')
     ),
     checkinId: v.optional(v.id('checkins')),
     criadoEm: v.number(),

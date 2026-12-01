@@ -7,17 +7,17 @@ Tudo o que é específico do WhatsApp (Cloud API oficial da Meta) fica em [`conv
 
 ## Como o canal se comporta
 
-| Situação                                                   | O que acontece                                                                                                                                                                              |
-| ---------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| A Meta entrega a mesma mensagem duas vezes                 | A segunda é ignorada (pelo ID da mensagem).                                                                                                                                                 |
-| A paciente toca num botão ou numa opção da lista           | `opcaoEscolhida` é o `id` da opção. Um toque num botão de uma pergunta antiga conta como resposta errada.                                                                                   |
-| A paciente digita o número ("2", "2.", "opção 2")          | Vale como a opção 2 da pergunta em aberto.                                                                                                                                                  |
-| A paciente digita o nome ("insonia", "Insônia")            | Vale só se for o nome exato da opção, sem ligar para acento, maiúscula ou pontuação. Erro de digitação ("ansieade") não vale, a menos que `CANAL_TOLERAR_ERRO_DIGITACAO=true`.              |
-| A resposta não é nenhuma opção                             | O robô diz "Não entendi sua resposta…" e repete a pergunta. A mensagem também segue para a triagem, para um pedido de ajuda escrito não se perder.                                          |
-| 3ª resposta errada seguida na mesma pergunta               | O robô para de repetir, avisa que alguém da equipe vai continuar a conversa e lembra que ela pode escrever CARTILHA. Ele **não** manda a cartilha sozinho.                                  |
-| Áudio, foto, figurinha etc.                                | Chega com `texto: ""` e `opcaoEscolhida: null`.                                                                                                                                             |
-| A psicóloga ou o enfermeiro responde pelo site             | `enviarTexto` com `remetente: { tipo: 'profissional', nome, funcao }`. A mensagem começa com `*Ana (psicóloga):*`.                                                                          |
-| A resposta sai mais de 24 h depois da última mensagem dela | A mensagem fica guardada e a paciente recebe o aviso aprovado (`nova_mensagem_equipe`). Quando ela responder, tudo o que estava guardado é enviado. A função devolve `aguardando_paciente`. |
+| Situação                                                   | O que acontece                                                                                                                                                                                                       |
+| ---------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| A Meta entrega a mesma mensagem duas vezes                 | A segunda é ignorada (pelo ID da mensagem).                                                                                                                                                                          |
+| A paciente toca num botão ou numa opção da lista           | `opcaoEscolhida` é o `id` da opção. Um toque num botão de uma pergunta antiga conta como resposta errada.                                                                                                            |
+| A paciente digita o número ("2", "2.", "opção 2")          | Vale como a opção 2 da pergunta em aberto.                                                                                                                                                                           |
+| A paciente digita o nome ("insonia", "Insônia")            | Vale só se for o nome exato da opção, sem ligar para acento, maiúscula ou pontuação. Erro de digitação ("ansieade") não vale, a menos que `CANAL_TOLERAR_ERRO_DIGITACAO=true`.                                       |
+| A resposta não é nenhuma opção                             | O robô diz "Não entendi sua resposta…" e repete a pergunta. A mensagem também segue para a triagem, para um pedido de ajuda escrito não se perder.                                                                   |
+| 3ª resposta errada seguida na mesma pergunta               | O robô para de repetir e manda a mensagem que encaminha para o canal de atendimento do hospital (editável em Configurações), com o lembrete de que ela pode escrever CARTILHA. Ele **não** manda a cartilha sozinho. |
+| Áudio, foto, figurinha etc.                                | Chega com `texto: ""` e `opcaoEscolhida: null`.                                                                                                                                                                      |
+| A psicóloga ou o enfermeiro responde pelo site             | `enviarTexto` com `remetente: { tipo: 'profissional', nome, funcao }`. A mensagem começa com `*Ana (psicóloga):*`.                                                                                                   |
+| A resposta sai mais de 24 h depois da última mensagem dela | A mensagem fica guardada e a paciente recebe o aviso aprovado (`nova_mensagem_equipe`). Quando ela responder, tudo o que estava guardado é enviado. A função devolve `aguardando_paciente`.                          |
 
 ## Pacientes, hospital, crise, aceite e histórico
 
@@ -68,7 +68,7 @@ Regras em [`convex/triagem.ts`](../../convex/triagem.ts), [`convex/lib/protocolo
 4. **GAD-7 e PHQ-9**: só quando o termômetro fica no corte ou acima (configurável). Cada pergunta tem 4 opções (Nenhuma vez = 0, Vários dias = 1, Mais da metade dos dias = 2, Quase todos os dias = 3); ela toca ou digita.
 5. **Pergunta 9 do PHQ-9** acima de "Nenhuma vez": o caso fica urgente e a equipe é avisada assim que o PHQ-9 termina; ela recebe o CVV (188) e o SAMU (192).
 6. **Palavra de risco escrita**: o robô manda o CVV e o SAMU na hora, a triagem em andamento para e o caso fica urgente.
-7. **Robô não entendeu** (3 respostas que não dá para ler, seguidas): a triagem para e o caso vai para a fila com o alerta cinza "Robô não entendeu". Ela recebe o aviso de que alguém da equipe vai continuar e o lembrete de que pode escrever CARTILHA.
+7. **Robô não entendeu** (3 respostas que não dá para ler, seguidas): a triagem para e o caso vai para a fila com o alerta cinza "Robô não entendeu". Ela recebe a mensagem automática que encaminha para o canal de atendimento do hospital (editável em Configurações, com "[canal de atendimento do hospital]" até o canal ser definido), com o CVV, o SAMU e o lembrete de que pode escrever CARTILHA.
 8. **Notas de corte e prioridade** ficam em Configurações (DT 4; GAD-7 e PHQ-9 10, a confirmar com as psicólogas; regra provisória). Nenhuma IA decide nada.
 9. **Reavaliação semanal**: o código existe ([`convex/crons.ts`](../../convex/crons.ts)), mas está **desligada** por configuração (`checkinSemanalAtivo`). O MVP é só a triagem de entrada.
 
@@ -147,7 +147,7 @@ O comando se recusa a rodar se o WhatsApp real estiver ligado (com `WHATSAPP_TOK
 
 O arquivo do formulário é [`flow-termometro.json`](./flow-termometro.json). É um Flow **sem servidor próprio** (sem `data_exchange`): os textos das telas vão junto com a mensagem, saindo do protocolo publicado (enquanto o texto oficial não chega, os textos de rascunho "[TEXTO OFICIAL PENDENTE: …]"), e as respostas chegam ao webhook quando ela termina. Os nomes das telas e dos campos estão em [`convex/lib/formularioTermometro.ts`](../../convex/lib/formularioTermometro.ts): se mudar um, mude o outro.
 
-- Se ela não terminar o formulário em **24 horas**, a ficha ganha o alerta "Não terminou o formulário do Termômetro em 24 horas" e o caso vai para a fila com o alerta cinza (como no "robô não entendeu"). O formulário continua aberto: se ela terminar depois, a triagem segue.
+- Se ela não terminar o formulário em **24 horas**, ela aparece no filtro da Fila **Formulário sem resposta há mais de 24 h** (sem alerta e sem abrir caso). O formulário continua aberto: se ela terminar depois, sai do filtro e a triagem segue.
 - Se ela escrever outra coisa enquanto o formulário está aberto, o robô lembra de tocar em _Responder_ ou escrever TEXTO. Se digitar a nota (de 0 a 10), a triagem segue por mensagens a partir dali.
 - O que ela escreve em "Outros problemas" passa pela checagem de palavras de risco, como uma mensagem.
 - Em Configurações, o bloco **Termômetro de Distresse no WhatsApp** liga e desliga o formulário e mostra como o termômetro está indo agora.

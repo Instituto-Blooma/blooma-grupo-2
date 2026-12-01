@@ -4,11 +4,7 @@ import { cn } from '@/lib/utils';
 
 export type Prioridade = 'urgente' | 'alta' | 'moderada' | 'baixa';
 export type SituacaoCaso = 'aguardando' | 'em_atendimento' | 'concluido';
-export type TipoAlerta =
-  | 'resposta_de_risco'
-  | 'palavra_de_risco'
-  | 'robo_nao_entendeu'
-  | 'formulario_sem_resposta';
+export type TipoAlerta = 'resposta_de_risco' | 'palavra_de_risco' | 'robo_nao_entendeu';
 
 const PRIORIDADES: Record<Prioridade, { rotulo: string; classe: string }> = {
   urgente: {
@@ -65,7 +61,6 @@ export const ROTULO_ALERTA: Record<TipoAlerta, string> = {
   resposta_de_risco: 'Pergunta 9 do PHQ-9: resposta de risco',
   palavra_de_risco: 'Escreveu uma palavra de risco',
   robo_nao_entendeu: 'O robô não entendeu as respostas',
-  formulario_sem_resposta: 'Não terminou o formulário do Termômetro em 24 horas',
 };
 
 /** Two kinds of alert: real risk (red) and "the bot did not understand her" (grey). */
@@ -77,9 +72,7 @@ export const ROTULO_CATEGORIA: Record<CategoriaAlerta, string> = {
 };
 
 export function categoriaDoAlerta(tipo: TipoAlerta): CategoriaAlerta {
-  return tipo === 'robo_nao_entendeu' || tipo === 'formulario_sem_resposta'
-    ? 'nao_entendeu'
-    : 'risco';
+  return tipo === 'robo_nao_entendeu' ? 'nao_entendeu' : 'risco';
 }
 
 export const CLASSE_CATEGORIA: Record<CategoriaAlerta, string> = {

@@ -29,6 +29,20 @@ export const MENSAGEM_LIVRE_PADRAO = [
 ].join('\n');
 
 /**
+ * Sent when the bot could not understand her answers 3 times in a row: it sends her to the
+ * hospital's service channel (still to be defined: placeholder). The case goes to the queue too.
+ */
+export const MENSAGEM_ROBO_NAO_ENTENDEU_PADRAO = [
+  'Não consegui entender suas respostas.',
+  '',
+  'Para continuar o atendimento, fale com a equipe do hospital pelo [canal de atendimento do hospital].',
+  '',
+  'Se você está em perigo, ligue 188 (CVV) ou 192 (SAMU).',
+  '',
+  'Se quiser rever a cartilha, é só escrever CARTILHA.',
+].join('\n');
+
+/**
  * First message of the first conversation (before the guide and the consent term). The
  * psychologists asked to make clear it is a first contact that does not replace an assessment.
  * No promise of when the team will answer.
@@ -80,6 +94,7 @@ export type ConfiguracaoTriagem = {
   mensagemFinal: string;
   explicacaoListaProblemas: string;
   mensagemLivre: string;
+  mensagemRoboNaoEntendeu: string;
   cortes: Cortes;
   regra: Regra;
   /** GAD-7 and PHQ-9 only when the DT is at or above its cut-off (decided 27/11). */
@@ -99,6 +114,7 @@ export const CONFIGURACAO_PADRAO: ConfiguracaoTriagem = {
   mensagemFinal: MENSAGEM_FINAL_PADRAO,
   explicacaoListaProblemas: EXPLICACAO_LISTA_PROBLEMAS_PADRAO,
   mensagemLivre: MENSAGEM_LIVRE_PADRAO,
+  mensagemRoboNaoEntendeu: MENSAGEM_ROBO_NAO_ENTENDEU_PADRAO,
   // DT: cut-off 4 from the manual. GAD-7 and PHQ-9: 10 (moderate band), to be confirmed.
   cortes: { dt: 4, gad7: 10, phq9: 10, gad7Confirmado: false, phq9Confirmado: false },
   regra: {
@@ -131,6 +147,8 @@ export async function configuracaoDoHospital(
     explicacaoListaProblemas:
       salva?.explicacaoListaProblemas ?? CONFIGURACAO_PADRAO.explicacaoListaProblemas,
     mensagemLivre: salva?.mensagemLivre ?? CONFIGURACAO_PADRAO.mensagemLivre,
+    mensagemRoboNaoEntendeu:
+      salva?.mensagemRoboNaoEntendeu ?? CONFIGURACAO_PADRAO.mensagemRoboNaoEntendeu,
     cortes: salva?.cortes ?? CONFIGURACAO_PADRAO.cortes,
     regra: salva?.regra ?? CONFIGURACAO_PADRAO.regra,
     gadPhqSomenteAcimaDoCorteDT:

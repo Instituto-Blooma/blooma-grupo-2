@@ -12,9 +12,12 @@ import { ConvexError, v } from 'convex/values';
 import { internal } from './_generated/api';
 import type { Doc, Id } from './_generated/dataModel';
 import { internalAction, internalMutation, type MutationCtx } from './_generated/server';
-import { MENSAGEM_EQUIPE_VAI_AJUDAR } from './canal';
 import { cartilhaDoHospital } from './cartilha';
-import { configuracaoDoHospital, type ConfiguracaoTriagem } from './lib/configuracaoTriagem';
+import {
+  configuracaoDoHospital,
+  MENSAGEM_ROBO_NAO_ENTENDEU_PADRAO,
+  type ConfiguracaoTriagem,
+} from './lib/configuracaoTriagem';
 import {
   calcularResultados,
   definirPrioridadeTriagem,
@@ -382,7 +385,7 @@ async function criarPaciente(
     await conversa.paciente('não sei responder isso', em + 120_000);
     await conversa.robo(textoDaEtapa(protocolo, 0, configuracao, naoEntendi, true), em + 125_000);
     await conversa.paciente('posso falar com alguém?', em + 180_000);
-    await conversa.robo(MENSAGEM_EQUIPE_VAI_AJUDAR, em + 185_000);
+    await conversa.robo(MENSAGEM_ROBO_NAO_ENTENDEU_PADRAO, em + 185_000);
     await ctx.db.insert('alertasPaciente', {
       pacienteId,
       organizationId,

@@ -437,6 +437,15 @@ function Configuracoes({ hospital }: { hospital: Hospital }) {
           texto={dados?.configuracao.mensagemLivre ?? ''}
           podeEditar={dados?.podeEditar ?? false}
         />
+        <TextoConfiguravel
+          key={`robo-${dados?.configuracao.mensagemRoboNaoEntendeu ?? ''}`}
+          hospital={hospital}
+          campo="mensagemRoboNaoEntendeu"
+          titulo="Mensagem para quando o robô não entende"
+          descricao="O robô manda este texto quando não entende 3 respostas seguidas, e o caso vai para a fila. Troque [canal de atendimento do hospital] pelo canal certo quando ele for definido."
+          texto={dados?.configuracao.mensagemRoboNaoEntendeu ?? ''}
+          podeEditar={dados?.podeEditar ?? false}
+        />
         {dados ? (
           <NotasDeCorte
             key={JSON.stringify(dados.configuracao)}
@@ -862,7 +871,12 @@ function TextoConfiguravel({
   podeEditar,
 }: {
   hospital: Hospital;
-  campo: 'boasVindas' | 'mensagemFinal' | 'explicacaoListaProblemas' | 'mensagemLivre';
+  campo:
+    | 'boasVindas'
+    | 'mensagemFinal'
+    | 'explicacaoListaProblemas'
+    | 'mensagemLivre'
+    | 'mensagemRoboNaoEntendeu';
   titulo: string;
   descricao: string;
   texto: string;

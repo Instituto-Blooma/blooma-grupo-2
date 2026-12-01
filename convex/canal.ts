@@ -111,8 +111,6 @@ const JANELA_RESPOSTA_MS = 24 * 60 * 60 * 1000;
 const MAX_TENTATIVAS_ERRADAS = 3;
 const MENSAGEM_NAO_ENTENDI =
   'Não entendi sua resposta. Responda com o número ou o nome de uma das opções.';
-export const MENSAGEM_EQUIPE_VAI_AJUDAR =
-  'Não consegui entender suas respostas. Alguém da equipe vai continuar a conversa com você por aqui.\n\nSe quiser rever a cartilha, é só escrever CARTILHA.';
 /** Meta keeps an uploaded file for 30 days; it is uploaded again a little before that. */
 const VALIDADE_MEDIA_MS = 25 * 24 * 60 * 60 * 1000;
 /**
@@ -470,15 +468,10 @@ async function tratarRespostaErrada(
 }
 
 /**
- * The bot gives up on a question (3 wrong answers in a row): tells the patient a person will
- * take over (and that she can ask for the guide by writing CARTILHA). The guide is not sent again
- * by itself. The case then goes to the team queue (convex/triagem.ts).
+ * The bot gives up on a question (3 wrong answers in a row): convex/triagem.ts sends her the
+ * hospital's message pointing to its service channel and puts the case in the team queue.
  */
 async function encaminharParaEquipe(ctx: MutationCtx, telefone: string) {
-  await agendarEmSequenciaDoRobo(ctx, telefone, [
-    { tipo: 'texto', texto: MENSAGEM_EQUIPE_VAI_AJUDAR },
-  ]);
-  // The case goes to the team queue with the alert "o robô não entendeu".
   await registrarQueRoboNaoEntendeu(ctx, telefone);
   logarSimulado('[canal] conversa precisa da equipe', { telefone });
 }
