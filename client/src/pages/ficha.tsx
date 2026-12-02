@@ -2,7 +2,7 @@ import { useState, type FormEvent, type ReactNode } from 'react';
 import { Link, useNavigate } from '@tanstack/react-router';
 import { useMutation, usePaginatedQuery, useQuery } from 'convex/react';
 import type { FunctionReturnType } from 'convex/server';
-import { AlertTriangle, ArrowLeft, HelpCircle } from 'lucide-react';
+import { AlertTriangle, ArrowLeft, ChevronDown, HelpCircle } from 'lucide-react';
 import { toast } from 'sonner';
 import { AppShell, Aviso } from '@/components/equipe/app-shell';
 import { Conversa } from '@/components/equipe/conversa';
@@ -418,10 +418,10 @@ function ResultadoDaTriagem({ checkin }: { checkin: Checkin }) {
         </p>
       ) : null}
 
-      <section className="space-y-2">
-        <h4 className="font-semibold">Termômetro de Distresse (DT)</h4>
-        <p>
-          {resultados?.dt !== undefined ? (
+      <BlocoDeEscala
+        titulo="Termômetro de Distresse (DT)"
+        resumo={
+          resultados?.dt !== undefined ? (
             <>
               <span className="font-semibold tabular-nums">{resultados.dt} de 10</span>
               {acimaDoCorte ? (
@@ -432,32 +432,37 @@ function ResultadoDaTriagem({ checkin }: { checkin: Checkin }) {
             </>
           ) : (
             <span className="text-muted-foreground">Não respondeu o termômetro.</span>
-          )}
-        </p>
-        {problemas.length > 0 ? (
-          <dl className="space-y-1.5">
-            {problemas.map((categoria) => {
-              const marcados = (categoria.itens ?? []).filter((item) => item.sim);
-              return (
-                <div key={categoria.perguntaId}>
-                  <dt className="text-muted-foreground">{categoria.perguntaTexto}</dt>
-                  <dd>
-                    {marcados.length > 0
-                      ? marcados.map((item) => item.texto).join(', ')
-                      : 'Nenhum problema marcado'}
-                  </dd>
-                </div>
-              );
-            })}
-          </dl>
-        ) : null}
-        {outros ? (
-          <div>
-            <p className="text-muted-foreground">Outros problemas</p>
-            <p className="whitespace-pre-wrap">{outros.texto ?? 'Nenhum'}</p>
+          )
+        }
+      >
+        {problemas.length > 0 || outros ? (
+          <div className="space-y-2">
+            {problemas.length > 0 ? (
+              <dl className="space-y-1.5">
+                {problemas.map((categoria) => {
+                  const marcados = (categoria.itens ?? []).filter((item) => item.sim);
+                  return (
+                    <div key={categoria.perguntaId}>
+                      <dt className="text-muted-foreground">{categoria.perguntaTexto}</dt>
+                      <dd>
+                        {marcados.length > 0
+                          ? marcados.map((item) => item.texto).join(', ')
+                          : 'Nenhum problema marcado'}
+                      </dd>
+                    </div>
+                  );
+                })}
+              </dl>
+            ) : null}
+            {outros ? (
+              <div>
+                <p className="text-muted-foreground">Outros problemas</p>
+                <p className="whitespace-pre-wrap">{outros.texto ?? 'Nenhum'}</p>
+              </div>
+            ) : null}
           </div>
         ) : null}
-      </section>
+      </BlocoDeEscala>
 
       {resultados?.gadPhqNaoAplicados ? (
         <p className="rounded-md bg-azul-clarinho px-3 py-2 text-azul-profundo">
@@ -504,10 +509,10 @@ function EscalaDePontos({
 }) {
   if (nota === undefined && respostas.length === 0) return null;
   return (
-    <section className="space-y-2">
-      <h4 className="font-semibold">{nome}</h4>
-      <p>
-        {nota !== undefined ? (
+    <BlocoDeEscala
+      titulo={nome}
+      resumo={
+        nota !== undefined ? (
           <>
             <span className="font-semibold tabular-nums">
               {nota} de {maximo}
@@ -521,38 +526,73 @@ function EscalaDePontos({
           </>
         ) : (
           <span className="text-muted-foreground">Não terminou esta escala.</span>
-        )}
-      </p>
+        )
+      }
+    >
       {respostas.length > 0 ? (
-        <details>
-          <summary className="cursor-pointer text-muted-foreground">Ver respostas</summary>
-          <ol className="mt-2 space-y-1.5">
-            {respostas.map((resposta, indice) => (
-              <li
-                key={resposta.perguntaId}
-                className={cn(
-                  'flex items-start justify-between gap-3 rounded-md px-2 py-1',
-                  resposta.risco && 'bg-pessego text-laranja-escuro'
-                )}
-              >
-                <span>
-                  <span className={resposta.risco ? 'opacity-80' : 'text-muted-foreground'}>
-                    {indice + 1}.{' '}
-                  </span>
-                  {resposta.perguntaTexto}
-                  <br />
-                  <span className="font-medium">{resposta.opcaoTitulo}</span>
-                  {resposta.risco ? (
-                    <span className="ml-2 text-xs font-semibold">resposta de risco</span>
-                  ) : null}
+        <ol className="space-y-1.5">
+          {respostas.map((resposta, indice) => (
+            <li
+              key={resposta.perguntaId}
+              className={cn(
+                'flex items-start justify-between gap-3 rounded-md px-2 py-1',
+                resposta.risco && 'bg-pessego text-laranja-escuro'
+              )}
+            >
+              <span>
+                <span className={resposta.risco ? 'opacity-80' : 'text-muted-foreground'}>
+                  {indice + 1}.{' '}
                 </span>
-                <span className="shrink-0 tabular-nums opacity-80">{resposta.pontos} pt</span>
-              </li>
-            ))}
-          </ol>
-        </details>
+                {resposta.perguntaTexto}
+                <br />
+                <span className="font-medium">{resposta.opcaoTitulo}</span>
+                {resposta.risco ? (
+                  <span className="ml-2 text-xs font-semibold">resposta de risco</span>
+                ) : null}
+              </span>
+              <span className="shrink-0 tabular-nums opacity-80">{resposta.pontos} pt</span>
+            </li>
+          ))}
+        </ol>
       ) : null}
-    </section>
+    </BlocoDeEscala>
+  );
+}
+
+/**
+ * One scale (DT, GAD-7 or PHQ-9) as its own box: the score is always visible; tapping it opens
+ * the answers. Without answers to show, it is a plain box.
+ */
+function BlocoDeEscala({
+  titulo,
+  resumo,
+  children,
+}: {
+  titulo: string;
+  resumo: ReactNode;
+  children?: ReactNode;
+}) {
+  const cabecalho = (
+    <span className="min-w-0 space-y-0.5">
+      <span className="block font-semibold">{titulo}</span>
+      <span className="block">{resumo}</span>
+    </span>
+  );
+  if (!children) {
+    return <div className="rounded-lg border bg-card px-3 py-2.5">{cabecalho}</div>;
+  }
+  return (
+    <details className="group rounded-lg border bg-card">
+      <summary className="flex cursor-pointer list-none items-center justify-between gap-3 rounded-lg px-3 py-2.5 hover:bg-muted/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring [&::-webkit-details-marker]:hidden">
+        {cabecalho}
+        <span className="flex shrink-0 items-center gap-1 text-xs font-medium text-link">
+          <span className="group-open:hidden">Ver respostas</span>
+          <span className="hidden group-open:inline">Esconder</span>
+          <ChevronDown className="h-4 w-4 transition-transform group-open:rotate-180" aria-hidden />
+        </span>
+      </summary>
+      <div className="border-t px-3 py-3">{children}</div>
+    </details>
   );
 }
 

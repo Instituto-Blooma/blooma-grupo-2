@@ -24,7 +24,9 @@
   --pessego: 24 83.3% 90.6%; /* #FBE3D3 alert background */
   --laranja-claro: 22.2 100% 69.2%; /* #FF9C62 orange on blue */
   --laranja-escuro: 22 70.6% 28%; /* #7A3A15 text on pessego, main button hover */
-  --branco: 0 0% 100%; /* #FFFFFF site background */
+  --branco: 0 0% 100%; /* #FFFFFF cards */
+  --cinza-fundo: 240 11.1% 96.5%; /* #F5F5F7 site background */
+  --azul-fundo-escuro: 204.6 52.6% 19%; /* #17354A site background in dark mode (side panel stays darker) */
   --button-outline: rgba(0, 0, 0, 0.1);
   --badge-outline: rgba(0, 0, 0, 0.05);
   --opaque-button-border-intensity: -8;
@@ -34,7 +36,7 @@
   --font-subtitulo: 'Lora', Georgia, serif;
   --subtitulo: var(--roxo);
   --link: var(--roxo);
-  --background: var(--branco);
+  --background: var(--cinza-fundo);
   --foreground: var(--azul);
   --border: var(--azul-clarinho);
   --card: var(--branco);
@@ -135,7 +137,7 @@
   --titulo: var(--branco);
   --subtitulo: var(--lavanda);
   --link: var(--lavanda);
-  --background: var(--azul-profundo);
+  --background: var(--azul-fundo-escuro);
   --foreground: var(--azul-clarinho);
   --border: var(--azul);
   --card: var(--azul-profundo);

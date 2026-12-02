@@ -52,15 +52,15 @@ function Fila({ hospital, filtro }: { hospital: Hospital; filtro: Filtro }) {
         <div className="flex flex-wrap gap-2" role="group" aria-label="Filtrar a fila">
           <BotaoFiltro ativo={filtro === 'todos'} aoClicar={() => setFiltro('todos')}>
             <ListOrdered className="mr-1.5 h-3.5 w-3.5" aria-hidden />
-            Por prioridade
+            Prioridade
           </BotaoFiltro>
           <BotaoFiltro ativo={filtro === 'espera'} aoClicar={() => setFiltro('espera')}>
             <Clock className="mr-1.5 h-3.5 w-3.5" aria-hidden />
-            Por tempo de espera
+            Tempo de espera
           </BotaoFiltro>
           <BotaoFiltro ativo={filtro === 'formulario'} aoClicar={() => setFiltro('formulario')}>
             <ClipboardList className="mr-1.5 h-3.5 w-3.5" aria-hidden />
-            Formulário sem resposta há mais de 24 h ({numero(resumo?.formularioSemResposta)})
+            Check-in sem resposta há mais de 24h ({numero(resumo?.formularioSemResposta)})
           </BotaoFiltro>
           <BotaoFiltro ativo={filtro === 'risco'} aoClicar={() => setFiltro('risco')}>
             <AlertTriangle className="mr-1.5 h-3.5 w-3.5" aria-hidden />
