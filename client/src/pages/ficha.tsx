@@ -2,7 +2,7 @@ import { useState, type FormEvent, type ReactNode } from 'react';
 import { Link, useNavigate } from '@tanstack/react-router';
 import { useMutation, usePaginatedQuery, useQuery } from 'convex/react';
 import type { FunctionReturnType } from 'convex/server';
-import { AlertTriangle, ArrowLeft, HelpCircle } from 'lucide-react';
+import { AlertTriangle, ArrowLeft, ChevronDown, HelpCircle } from 'lucide-react';
 import { toast } from 'sonner';
 import { AppShell, Aviso } from '@/components/equipe/app-shell';
 import { Conversa } from '@/components/equipe/conversa';
@@ -15,6 +15,8 @@ import {
   resumoDasNotas,
   ROTULO_SITUACAO,
   categoriaDoAlerta,
+  CONTEUDO_COM_DESTAQUE,
+  DESTAQUE_BLOCO,
   SeloAlerta,
   SeloPrioridade,
 } from '@/components/equipe/formato';
@@ -197,15 +199,15 @@ function AlertasCard({ ficha }: { ficha: Ficha }) {
   // Risk words written before the sign-up existed are only in the hospital-wide crisis list.
   const riscoAntigo = deRisco.length === 0 ? ficha.alertasDeCrise : [];
   return (
-    <Card>
-      <CardHeader>
+    <Card className={DESTAQUE_BLOCO.alertas.cartao}>
+      <CardHeader className={DESTAQUE_BLOCO.alertas.cabecalho}>
         <CardTitle>Alertas</CardTitle>
         <CardDescription>
           Separados em dois tipos: sinal de risco real e respostas que o robô não entendeu.
         </CardDescription>
       </CardHeader>
-      <CardContent className="space-y-5">
-        <section className="space-y-2">
+      <CardContent className={`space-y-5 ${CONTEUDO_COM_DESTAQUE}`}>
+        <section className="space-y-2 rounded-lg border border-pessego bg-pessego/40 p-3 dark:border-laranja/40 dark:bg-laranja/10">
           <h3 className="flex items-center gap-2 text-base font-semibold text-laranja-escuro dark:text-laranja-claro">
             <AlertTriangle className="h-4 w-4" aria-hidden />
             Sinais de risco
@@ -223,7 +225,7 @@ function AlertasCard({ ficha }: { ficha: Ficha }) {
             </ul>
           )}
         </section>
-        <section className="space-y-2">
+        <section className="space-y-2 rounded-lg border border-azul-clarinho bg-azul-clarinho/50 p-3 dark:border-azul dark:bg-azul/30">
           <h3 className="flex items-center gap-2 text-base font-semibold text-azul-profundo dark:text-azul-clarinho">
             <HelpCircle className="h-4 w-4" aria-hidden />
             Respostas que o robô não entendeu
@@ -268,8 +270,8 @@ function CheckinsCard({ pacienteId }: { pacienteId: Id<'pacientes'> }) {
     { initialNumItems: CHECKINS_POR_PAGINA }
   );
   return (
-    <Card>
-      <CardHeader>
+    <Card className={DESTAQUE_BLOCO.checkins.cartao}>
+      <CardHeader className={DESTAQUE_BLOCO.checkins.cabecalho}>
         <CardTitle>Check-ins</CardTitle>
         <CardDescription>
           Respostas e pontos de cada check-in, do mais recente para o mais antigo. A prioridade vem
@@ -277,7 +279,7 @@ function CheckinsCard({ pacienteId }: { pacienteId: Id<'pacientes'> }) {
           pontos decide.
         </CardDescription>
       </CardHeader>
-      <CardContent className="space-y-4">
+      <CardContent className={`space-y-4 ${CONTEUDO_COM_DESTAQUE}`}>
         {status === 'LoadingFirstPage' ? (
           <p className="text-sm text-muted-foreground">Carregando...</p>
         ) : results.length === 0 ? (
@@ -314,7 +316,7 @@ const ROTULO_INTERRUPCAO: Record<NonNullable<Checkin['motivoInterrupcao']>, stri
 
 function CheckinItem({ checkin }: { checkin: Checkin }) {
   return (
-    <div className="rounded-lg border p-4 space-y-3">
+    <div className="space-y-3 rounded-lg border border-l-4 border-l-roxo bg-lavanda-clara/30 p-4 dark:bg-roxo/10">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="space-y-0.5">
           <p className="text-sm font-medium">
@@ -416,10 +418,10 @@ function ResultadoDaTriagem({ checkin }: { checkin: Checkin }) {
         </p>
       ) : null}
 
-      <section className="space-y-2">
-        <h4 className="font-semibold">Termômetro de Distresse (DT)</h4>
-        <p>
-          {resultados?.dt !== undefined ? (
+      <BlocoDeEscala
+        titulo="Termômetro de Distresse (DT)"
+        resumo={
+          resultados?.dt !== undefined ? (
             <>
               <span className="font-semibold tabular-nums">{resultados.dt} de 10</span>
               {acimaDoCorte ? (
@@ -430,32 +432,37 @@ function ResultadoDaTriagem({ checkin }: { checkin: Checkin }) {
             </>
           ) : (
             <span className="text-muted-foreground">Não respondeu o termômetro.</span>
-          )}
-        </p>
-        {problemas.length > 0 ? (
-          <dl className="space-y-1.5">
-            {problemas.map((categoria) => {
-              const marcados = (categoria.itens ?? []).filter((item) => item.sim);
-              return (
-                <div key={categoria.perguntaId}>
-                  <dt className="text-muted-foreground">{categoria.perguntaTexto}</dt>
-                  <dd>
-                    {marcados.length > 0
-                      ? marcados.map((item) => item.texto).join(', ')
-                      : 'Nenhum problema marcado'}
-                  </dd>
-                </div>
-              );
-            })}
-          </dl>
-        ) : null}
-        {outros ? (
-          <div>
-            <p className="text-muted-foreground">Outros problemas</p>
-            <p className="whitespace-pre-wrap">{outros.texto ?? 'Nenhum'}</p>
+          )
+        }
+      >
+        {problemas.length > 0 || outros ? (
+          <div className="space-y-2">
+            {problemas.length > 0 ? (
+              <dl className="space-y-1.5">
+                {problemas.map((categoria) => {
+                  const marcados = (categoria.itens ?? []).filter((item) => item.sim);
+                  return (
+                    <div key={categoria.perguntaId}>
+                      <dt className="text-muted-foreground">{categoria.perguntaTexto}</dt>
+                      <dd>
+                        {marcados.length > 0
+                          ? marcados.map((item) => item.texto).join(', ')
+                          : 'Nenhum problema marcado'}
+                      </dd>
+                    </div>
+                  );
+                })}
+              </dl>
+            ) : null}
+            {outros ? (
+              <div>
+                <p className="text-muted-foreground">Outros problemas</p>
+                <p className="whitespace-pre-wrap">{outros.texto ?? 'Nenhum'}</p>
+              </div>
+            ) : null}
           </div>
         ) : null}
-      </section>
+      </BlocoDeEscala>
 
       {resultados?.gadPhqNaoAplicados ? (
         <p className="rounded-md bg-azul-clarinho px-3 py-2 text-azul-profundo">
@@ -502,10 +509,10 @@ function EscalaDePontos({
 }) {
   if (nota === undefined && respostas.length === 0) return null;
   return (
-    <section className="space-y-2">
-      <h4 className="font-semibold">{nome}</h4>
-      <p>
-        {nota !== undefined ? (
+    <BlocoDeEscala
+      titulo={nome}
+      resumo={
+        nota !== undefined ? (
           <>
             <span className="font-semibold tabular-nums">
               {nota} de {maximo}
@@ -519,38 +526,73 @@ function EscalaDePontos({
           </>
         ) : (
           <span className="text-muted-foreground">Não terminou esta escala.</span>
-        )}
-      </p>
+        )
+      }
+    >
       {respostas.length > 0 ? (
-        <details>
-          <summary className="cursor-pointer text-muted-foreground">Ver respostas</summary>
-          <ol className="mt-2 space-y-1.5">
-            {respostas.map((resposta, indice) => (
-              <li
-                key={resposta.perguntaId}
-                className={cn(
-                  'flex items-start justify-between gap-3 rounded-md px-2 py-1',
-                  resposta.risco && 'bg-pessego text-laranja-escuro'
-                )}
-              >
-                <span>
-                  <span className={resposta.risco ? 'opacity-80' : 'text-muted-foreground'}>
-                    {indice + 1}.{' '}
-                  </span>
-                  {resposta.perguntaTexto}
-                  <br />
-                  <span className="font-medium">{resposta.opcaoTitulo}</span>
-                  {resposta.risco ? (
-                    <span className="ml-2 text-xs font-semibold">resposta de risco</span>
-                  ) : null}
+        <ol className="space-y-1.5">
+          {respostas.map((resposta, indice) => (
+            <li
+              key={resposta.perguntaId}
+              className={cn(
+                'flex items-start justify-between gap-3 rounded-md px-2 py-1',
+                resposta.risco && 'bg-pessego text-laranja-escuro'
+              )}
+            >
+              <span>
+                <span className={resposta.risco ? 'opacity-80' : 'text-muted-foreground'}>
+                  {indice + 1}.{' '}
                 </span>
-                <span className="shrink-0 tabular-nums opacity-80">{resposta.pontos} pt</span>
-              </li>
-            ))}
-          </ol>
-        </details>
+                {resposta.perguntaTexto}
+                <br />
+                <span className="font-medium">{resposta.opcaoTitulo}</span>
+                {resposta.risco ? (
+                  <span className="ml-2 text-xs font-semibold">resposta de risco</span>
+                ) : null}
+              </span>
+              <span className="shrink-0 tabular-nums opacity-80">{resposta.pontos} pt</span>
+            </li>
+          ))}
+        </ol>
       ) : null}
-    </section>
+    </BlocoDeEscala>
+  );
+}
+
+/**
+ * One scale (DT, GAD-7 or PHQ-9) as its own box: the score is always visible; tapping it opens
+ * the answers. Without answers to show, it is a plain box.
+ */
+function BlocoDeEscala({
+  titulo,
+  resumo,
+  children,
+}: {
+  titulo: string;
+  resumo: ReactNode;
+  children?: ReactNode;
+}) {
+  const cabecalho = (
+    <span className="min-w-0 space-y-0.5">
+      <span className="block font-semibold">{titulo}</span>
+      <span className="block">{resumo}</span>
+    </span>
+  );
+  if (!children) {
+    return <div className="rounded-lg border bg-card px-3 py-2.5">{cabecalho}</div>;
+  }
+  return (
+    <details className="group rounded-lg border bg-card">
+      <summary className="flex cursor-pointer list-none items-center justify-between gap-3 rounded-lg px-3 py-2.5 hover:bg-muted/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring [&::-webkit-details-marker]:hidden">
+        {cabecalho}
+        <span className="flex shrink-0 items-center gap-1 text-xs font-medium text-link">
+          <span className="group-open:hidden">Ver respostas</span>
+          <span className="hidden group-open:inline">Esconder</span>
+          <ChevronDown className="h-4 w-4 transition-transform group-open:rotate-180" aria-hidden />
+        </span>
+      </summary>
+      <div className="border-t px-3 py-3">{children}</div>
+    </details>
   );
 }
 
@@ -567,7 +609,7 @@ const ROTULO_ETAPA: Record<NonNullable<Ficha['etapaCadastro']>, string> = {
 function CadastroCard({ ficha, pacienteId }: { ficha: Ficha; pacienteId: Id<'pacientes'> }) {
   const [editando, setEditando] = useState(false);
   return (
-    <Card>
+    <Card className={DESTAQUE_BLOCO.cadastro.cartao}>
       <CardHeader className="flex flex-row items-start justify-between gap-2 space-y-0">
         <div className="space-y-1.5">
           <CardTitle>Cadastro</CardTitle>
@@ -690,7 +732,7 @@ function EditarCadastro({
 function HistoricoDoCasoCard({ ficha }: { ficha: Ficha }) {
   if (ficha.eventos.length === 0) return null;
   return (
-    <Card>
+    <Card className={DESTAQUE_BLOCO.historico.cartao}>
       <CardHeader>
         <CardTitle>Histórico do caso</CardTitle>
       </CardHeader>

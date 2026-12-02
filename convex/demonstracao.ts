@@ -12,9 +12,12 @@ import { ConvexError, v } from 'convex/values';
 import { internal } from './_generated/api';
 import type { Doc, Id } from './_generated/dataModel';
 import { internalAction, internalMutation, type MutationCtx } from './_generated/server';
-import { MENSAGEM_EQUIPE_VAI_AJUDAR } from './canal';
 import { cartilhaDoHospital } from './cartilha';
-import { configuracaoDoHospital, type ConfiguracaoTriagem } from './lib/configuracaoTriagem';
+import {
+  configuracaoDoHospital,
+  MENSAGEM_ROBO_NAO_ENTENDEU_PADRAO,
+  type ConfiguracaoTriagem,
+} from './lib/configuracaoTriagem';
 import {
   calcularResultados,
   definirPrioridadeTriagem,
@@ -49,7 +52,6 @@ type Triagem = {
 type PacienteFicticia = {
   final: string;
   nomeCompleto: string;
-  apelido: string;
   prontuario?: string;
   criadaHaDias: number;
   triagem?: Triagem;
@@ -65,7 +67,6 @@ const PACIENTES: PacienteFicticia[] = [
   {
     final: '01',
     nomeCompleto: 'Joana Pereira',
-    apelido: 'Jo',
     prontuario: '000123-4',
     criadaHaDias: 15,
     triagem: {
@@ -80,7 +81,6 @@ const PACIENTES: PacienteFicticia[] = [
   {
     final: '02',
     nomeCompleto: 'Luíza Costa',
-    apelido: 'Lu',
     prontuario: '000245-1',
     criadaHaDias: 20,
     triagem: {
@@ -96,7 +96,6 @@ const PACIENTES: PacienteFicticia[] = [
   {
     final: '03',
     nomeCompleto: 'Teresa Alves',
-    apelido: 'Teresa',
     criadaHaDias: 22,
     triagem: {
       diasAtras: 2,
@@ -110,7 +109,6 @@ const PACIENTES: PacienteFicticia[] = [
   {
     final: '04',
     nomeCompleto: 'Cláudia Moura',
-    apelido: 'Cau',
     prontuario: '000377-9',
     criadaHaDias: 12,
     triagem: {
@@ -125,14 +123,12 @@ const PACIENTES: PacienteFicticia[] = [
   {
     final: '05',
     nomeCompleto: 'Rita Gomes',
-    apelido: 'Rita',
     criadaHaDias: 6,
     extra: 'robo_nao_entendeu',
   },
   {
     final: '06',
     nomeCompleto: 'Maria Silva',
-    apelido: 'Mari',
     prontuario: '000412-0',
     criadaHaDias: 30,
     // DT below the cut: GAD-7 and PHQ-9 are not applied.
@@ -141,28 +137,24 @@ const PACIENTES: PacienteFicticia[] = [
   {
     final: '07',
     nomeCompleto: 'Helena Rocha',
-    apelido: 'Helena',
     criadaHaDias: 10,
     triagem: { diasAtras: 2, dt: 'tres', outros: null },
   },
   {
     final: '08',
     nomeCompleto: 'Beatriz Nunes',
-    apelido: '',
     criadaHaDias: 1,
     extra: 'cadastro_incompleto',
   },
   {
     final: '09',
     nomeCompleto: '',
-    apelido: '',
     criadaHaDias: 0,
     extra: 'sem_termo',
   },
   {
     final: '10',
     nomeCompleto: 'Sônia Ramos',
-    apelido: 'Sônia',
     prontuario: '000512-3',
     criadaHaDias: 4,
     // Wrote CARTILHA in the middle of the triage: got the PDF again and the same question.
@@ -299,6 +291,8 @@ async function criarPaciente(
   }
 
   const incompleto = ficticia.extra === 'cadastro_incompleto';
+  // Sign-up in one question: the nickname is the first name.
+  const primeiroNome = ficticia.nomeCompleto.split(' ')[0];
   const pacienteId = await ctx.db.insert('pacientes', {
     telefone,
     organizationId,
@@ -307,9 +301,9 @@ async function criarPaciente(
     consentimento: { versaoTermo: termo.versao, aceitoEm: criadaEm + 60_000 },
     nomeCompleto: ficticia.nomeCompleto,
     ...(incompleto
-      ? { etapaCadastro: 'apelido' as const }
+      ? { etapaCadastro: 'nome' as const }
       : {
-          apelido: ficticia.apelido,
+          apelido: primeiroNome,
           prontuario: ficticia.prontuario,
           cadastroConcluidoEm: criadaEm + 5 * 60_000,
         }),
@@ -318,16 +312,17 @@ async function criarPaciente(
   // Sign-up conversation.
   let momento = criadaEm + 2 * 60_000;
   const conversa = criarConversa(ctx, pacienteId);
-  await conversa.robo('Obrigado pelo aceite! Para começar, qual é o seu nome completo?', momento);
-  await conversa.paciente(ficticia.nomeCompleto, (momento += 60_000));
-  await conversa.robo('Obrigado! E como você gosta de ser chamada?', (momento += 10_000));
-  if (incompleto) return;
-  await conversa.paciente(ficticia.apelido, (momento += 60_000));
   await conversa.robo(
-    'Qual é o número do seu prontuário no hospital? Ele aparece na carteirinha ou nos papéis do hospital. Se não souber, responda NÃO SEI.',
-    (momento += 10_000)
+    'Obrigado pelo aceite! Para começar, escreva seu nome completo e, se souber, o número do seu prontuário.',
+    momento
   );
-  await conversa.paciente(ficticia.prontuario ?? 'não sei', (momento += 60_000));
+  if (incompleto) return;
+  await conversa.paciente(
+    ficticia.prontuario
+      ? `${ficticia.nomeCompleto}, prontuário ${ficticia.prontuario}`
+      : ficticia.nomeCompleto,
+    (momento += 60_000)
+  );
 
   if (ficticia.triagem) {
     const triagemCriada = await criarTriagem(ctx, {
@@ -336,7 +331,7 @@ async function criarPaciente(
       protocolo,
       configuracao,
       triagem: ficticia.triagem,
-      apelido: ficticia.apelido,
+      apelido: primeiroNome,
       conversa,
       agora,
     });
@@ -381,7 +376,7 @@ async function criarPaciente(
       protocolo,
       0,
       configuracao,
-      `Obrigado, ${ficticia.apelido}! Agora vou fazer algumas perguntas para a equipe de psicologia entender como você está.`
+      `Obrigado, ${ficticia.nomeCompleto.split(' ')[0]}! Agora vou fazer algumas perguntas para a equipe de psicologia entender como você está.`
     );
     const naoEntendi = 'Não entendi. Responda só com um número inteiro de 0 a 10, por exemplo: 5.';
     await conversa.robo(pergunta, em);
@@ -390,7 +385,7 @@ async function criarPaciente(
     await conversa.paciente('não sei responder isso', em + 120_000);
     await conversa.robo(textoDaEtapa(protocolo, 0, configuracao, naoEntendi, true), em + 125_000);
     await conversa.paciente('posso falar com alguém?', em + 180_000);
-    await conversa.robo(MENSAGEM_EQUIPE_VAI_AJUDAR, em + 185_000);
+    await conversa.robo(MENSAGEM_ROBO_NAO_ENTENDEU_PADRAO, em + 185_000);
     await ctx.db.insert('alertasPaciente', {
       pacienteId,
       organizationId,

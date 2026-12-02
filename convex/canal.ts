@@ -19,6 +19,12 @@
  *   Off by default: for the scales only the option number or the exact name counts.
  * - CANAL_CARTILHA_URL, CANAL_CARTILHA_NOME — BACKUP only: public link (and file name) of the
  *   patient guide, used while the hospital has not uploaded its PDF on Configurações.
+ * - WHATSAPP_FLOW_TD_ID — ID of the Distress Thermometer Flow created at Meta from
+ *   docs/whatsapp/flow-termometro.json. Without it (in real mode) the thermometer goes by messages.
+ * - WHATSAPP_FLOW_TD_MODO — `draft` to test a Flow not published yet (default: published).
+ *
+ * Forms (WhatsApp Flows) have no server of ours (no data_exchange): the texts go in the message,
+ * and the answers arrive at the webhook as an `nfm_reply` when she finishes the form.
  *
  * Patient guide (cartilha): the hospital's PDF is uploaded to Meta (POST /<PHONE_NUMBER_ID>/media)
  * and sent as a document by media ID, never by a public link. The ID is kept and uploaded again
@@ -48,7 +54,12 @@ import {
   type RemetenteSaida,
 } from './pacientes';
 import { registrarQueRoboNaoEntendeu } from './triagem';
-import { mensagemSaidaValidator, opcaoMenuValidator, perguntaValidator } from './schema';
+import {
+  itemFormularioValidator,
+  mensagemSaidaValidator,
+  opcaoMenuValidator,
+  perguntaValidator,
+} from './schema';
 
 // ---------------------------------------------------------------------------
 // Provider-neutral shapes
@@ -62,7 +73,17 @@ export type MensagemRecebida = {
   texto: string;
   /** ID of the menu option she chose (tap, typed number or typed name), or `null`. */
   opcaoEscolhida: string | null;
+  /** Answers of a form (WhatsApp Flow) she finished, or `null` for an ordinary message. */
+  formulario?: RespostaFormulario | null;
 };
+
+const respostaFormularioValidator = v.object({
+  token: v.string(),
+  campos: v.record(v.string(), v.union(v.string(), v.array(v.string()))),
+});
+
+/** What a finished form brings: the token sent with it and each field's answer. */
+export type RespostaFormulario = Infer<typeof respostaFormularioValidator>;
 
 export type MensagemSaida = Infer<typeof mensagemSaidaValidator>;
 type Pergunta = Infer<typeof perguntaValidator>;
@@ -90,8 +111,6 @@ const JANELA_RESPOSTA_MS = 24 * 60 * 60 * 1000;
 const MAX_TENTATIVAS_ERRADAS = 3;
 const MENSAGEM_NAO_ENTENDI =
   'Não entendi sua resposta. Responda com o número ou o nome de uma das opções.';
-export const MENSAGEM_EQUIPE_VAI_AJUDAR =
-  'Não consegui entender suas respostas. Alguém da equipe vai continuar a conversa com você por aqui.\n\nSe quiser rever a cartilha, é só escrever CARTILHA.';
 /** Meta keeps an uploaded file for 30 days; it is uploaded again a little before that. */
 const VALIDADE_MEDIA_MS = 25 * 24 * 60 * 60 * 1000;
 /**
@@ -113,6 +132,10 @@ const LIMITES = {
   descricaoLinhaLista: 72,
   textoBotaoLista: 20,
   idOpcao: 200,
+  /** Button that opens a form (flow_cta). */
+  botaoFormulario: 20,
+  /** Texts and lists sent to the form screens, all together. */
+  dadosFormulario: 20_000,
 } as const;
 
 // ---------------------------------------------------------------------------
@@ -134,7 +157,18 @@ function configuracao() {
     tolerarErroDeDigitacao: process.env.CANAL_TOLERAR_ERRO_DIGITACAO?.trim() === 'true',
     cartilhaUrl: process.env.CANAL_CARTILHA_URL?.trim() || null,
     cartilhaNome: process.env.CANAL_CARTILHA_NOME?.trim() || 'cartilha.pdf',
+    flowTdId: process.env.WHATSAPP_FLOW_TD_ID?.trim() || null,
+    flowTdRascunho: process.env.WHATSAPP_FLOW_TD_MODO?.trim() === 'draft',
   };
+}
+
+/**
+ * Whether the Distress Thermometer form can be sent: in simulated mode always (it is only
+ * logged); in real mode only once WHATSAPP_FLOW_TD_ID is set.
+ */
+export function formularioTdDisponivel() {
+  const config = configuracao();
+  return config.simulado || config.flowTdId !== null;
 }
 
 /** Logs patient data only while simulating; in real mode only the event name is kept. */
@@ -206,10 +240,11 @@ type MensagemWhatsApp = {
   texto: string;
   idEscolhido: string | null;
   recebidaEm: number;
+  formulario?: RespostaFormulario;
 };
 
 /** Reads `entry[].changes[].value.messages[]` from a Cloud API webhook; ignores everything else. */
-function extrairMensagens(corpo: Record<string, unknown>): MensagemWhatsApp[] {
+export function extrairMensagens(corpo: Record<string, unknown>): MensagemWhatsApp[] {
   const resultado: MensagemWhatsApp[] = [];
   for (const entry of lista(corpo.entry)) {
     if (!isRecord(entry)) continue;
@@ -237,6 +272,7 @@ function converterMensagem(msg: unknown): MensagemWhatsApp | null {
 
   let texto = '';
   let idEscolhido: string | null = null;
+  let formulario: RespostaFormulario | undefined;
   switch (msg.type) {
     case 'text':
       texto = isRecord(msg.text) ? (textoOu(msg.text.body) ?? '') : '';
@@ -253,6 +289,10 @@ function converterMensagem(msg: unknown): MensagemWhatsApp | null {
         idEscolhido = textoOu(resposta.id) ?? null;
         texto = textoOu(resposta.title) ?? '';
       }
+      // A finished form (WhatsApp Flow): the answers come as a JSON string.
+      if (isRecord(interativo.nfm_reply)) {
+        formulario = lerRespostaDoFormulario(interativo.nfm_reply.response_json) ?? undefined;
+      }
       break;
     }
     case 'button':
@@ -267,7 +307,48 @@ function converterMensagem(msg: unknown): MensagemWhatsApp | null {
       // it only understands written messages.
       break;
   }
-  return { mensagemId, telefone, texto: texto.trim(), idEscolhido, recebidaEm };
+  return {
+    mensagemId,
+    telefone,
+    texto: texto.trim(),
+    idEscolhido,
+    recebidaEm,
+    ...(formulario ? { formulario } : {}),
+  };
+}
+
+/** Field names accepted from a form (the ones of our Flow JSON). */
+const NOME_DE_CAMPO = /^[a-z][a-z0-9_]{0,39}$/;
+const MAX_TEXTO_CAMPO = 2000;
+const MAX_ITENS_CAMPO = 50;
+
+/** `{"flow_token": "...", "nota": "7", "itens_1": ["2"], ...}` → token and fields, or `null`. */
+function lerRespostaDoFormulario(json: unknown): RespostaFormulario | null {
+  if (typeof json !== 'string') return null;
+  let dados: unknown;
+  try {
+    dados = JSON.parse(json);
+  } catch {
+    return null;
+  }
+  if (!isRecord(dados)) return null;
+  const token = textoOu(dados.flow_token);
+  if (!token) return null;
+  const campos: Record<string, string | string[]> = {};
+  for (const [nome, valor] of Object.entries(dados)) {
+    if (nome === 'flow_token' || !NOME_DE_CAMPO.test(nome)) continue;
+    if (typeof valor === 'string') {
+      campos[nome] = valor.slice(0, MAX_TEXTO_CAMPO);
+    } else if (typeof valor === 'number' || typeof valor === 'boolean') {
+      campos[nome] = String(valor);
+    } else if (Array.isArray(valor)) {
+      campos[nome] = valor
+        .filter((item) => typeof item === 'string' || typeof item === 'number')
+        .map(String)
+        .slice(0, MAX_ITENS_CAMPO);
+    }
+  }
+  return { token: token.slice(0, 200), campos };
 }
 
 export const registrarMensagemRecebida = internalMutation({
@@ -277,6 +358,7 @@ export const registrarMensagemRecebida = internalMutation({
     texto: v.string(),
     idEscolhido: v.union(v.string(), v.null()),
     recebidaEm: v.number(),
+    formulario: v.optional(respostaFormularioValidator),
   },
   returns: v.null(),
   handler: async (ctx, args) => {
@@ -323,10 +405,12 @@ export const registrarMensagemRecebida = internalMutation({
       telefone: args.telefone,
       texto: args.texto,
       opcaoEscolhida,
+      formulario: args.formulario ?? null,
     });
 
     // A request such as CARTILHA was handled (and the question asked again): not a wrong answer.
-    if (pergunta && !respondeuPergunta && !naoEraResposta) {
+    // A finished form is not an answer to a button or list question either.
+    if (pergunta && !respondeuPergunta && !naoEraResposta && !args.formulario) {
       await tratarRespostaErrada(ctx, args.telefone, pergunta, cancelarPergunta);
     }
     return null;
@@ -384,15 +468,10 @@ async function tratarRespostaErrada(
 }
 
 /**
- * The bot gives up on a question (3 wrong answers in a row): tells the patient a person will
- * take over (and that she can ask for the guide by writing CARTILHA). The guide is not sent again
- * by itself. The case then goes to the team queue (convex/triagem.ts).
+ * The bot gives up on a question (3 wrong answers in a row): convex/triagem.ts sends her the
+ * hospital's message pointing to its service channel and puts the case in the team queue.
  */
 async function encaminharParaEquipe(ctx: MutationCtx, telefone: string) {
-  await agendarEmSequenciaDoRobo(ctx, telefone, [
-    { tipo: 'texto', texto: MENSAGEM_EQUIPE_VAI_AJUDAR },
-  ]);
-  // The case goes to the team queue with the alert "o robô não entendeu".
   await registrarQueRoboNaoEntendeu(ctx, telefone);
   logarSimulado('[canal] conversa precisa da equipe', { telefone });
 }
@@ -631,6 +710,31 @@ export const enviarTexto = internalMutation({
   },
 });
 
+/**
+ * Sends a form (WhatsApp Flow) opened by a button labelled `textoBotao`. The texts of its screens
+ * go in `dados`; the answers come back to the webhook with `token`.
+ */
+export const enviarFormulario = internalMutation({
+  args: {
+    telefone: v.string(),
+    formulario: v.literal('termometro'),
+    texto: v.string(),
+    textoBotao: v.string(),
+    token: v.string(),
+    primeiraTela: v.string(),
+    dados: v.record(v.string(), v.union(v.string(), v.array(itemFormularioValidator))),
+  },
+  returns: resultadoEnvioValidator,
+  handler: async (ctx, args) => {
+    const { telefone, ...formulario } = args;
+    return await enviarOuGuardar(ctx, telefone, {
+      tipo: 'formulario',
+      ...formulario,
+      texto: formulario.texto.trim(),
+    });
+  },
+});
+
 /** Sends a message with up to 3 reply buttons. */
 export const enviarBotoes = internalMutation({
   args: { telefone: v.string(), texto: v.string(), opcoes: v.array(opcaoMenuValidator) },
@@ -826,7 +930,41 @@ async function entregarMensagem(ctx: ActionCtx, telefone: string, mensagem: Mens
     await entregarCartilha(ctx, telefone, mensagem);
     return;
   }
+  if (mensagem.tipo === 'formulario') {
+    await chamarCloudApi(telefone, conteudoDoFormulario(mensagem));
+    return;
+  }
   await chamarCloudApi(telefone, conteudoWhatsApp(mensagem));
+}
+
+/**
+ * Interactive "flow" message (WhatsApp Flows without data_exchange): `navigate` opens the first
+ * screen with all the texts; the Flow JSON passes them on from screen to screen.
+ */
+function conteudoDoFormulario(mensagem: Extract<MensagemSaida, { tipo: 'formulario' }>) {
+  const { flowTdId, flowTdRascunho, simulado } = configuracao();
+  if (!flowTdId && !simulado) {
+    throw new Error('WHATSAPP_FLOW_TD_ID is not set: the form cannot be sent');
+  }
+  return {
+    type: 'interactive',
+    interactive: {
+      type: 'flow',
+      body: { text: mensagem.texto },
+      action: {
+        name: 'flow',
+        parameters: {
+          flow_message_version: '3',
+          flow_token: mensagem.token,
+          flow_id: flowTdId ?? '<WHATSAPP_FLOW_TD_ID>',
+          flow_cta: mensagem.textoBotao,
+          flow_action: 'navigate',
+          flow_action_payload: { screen: mensagem.primeiraTela, data: mensagem.dados },
+          ...(flowTdRascunho ? { mode: 'draft' } : {}),
+        },
+      },
+    },
+  };
 }
 
 /** The hospital's PDF as a WhatsApp document, by media ID (uploaded to Meta when needed). */
@@ -918,6 +1056,8 @@ function textoParaHistorico(mensagem: MensagemSaida): string {
     }
     case 'cartilha':
       return `[Documento] Cartilha da paciente (${mensagem.nomeArquivo})`;
+    case 'formulario':
+      return `${mensagem.texto}\n[Formulário do Termômetro de Distresse: botão "${mensagem.textoBotao}"]`;
     case 'midia': {
       const rotulo = mensagem.midia === 'documento' ? 'Documento' : 'Vídeo';
       const detalhe = mensagem.legenda ?? mensagem.nomeArquivo ?? mensagem.url;
@@ -941,7 +1081,7 @@ export const entregarAviso = internalAction({
 
 /** Converts a provider-neutral message into the Cloud API `messages` payload fields. */
 function conteudoWhatsApp(
-  mensagem: Exclude<MensagemSaida, { tipo: 'cartilha' }>
+  mensagem: Exclude<MensagemSaida, { tipo: 'cartilha' | 'formulario' }>
 ): Record<string, unknown> {
   switch (mensagem.tipo) {
     case 'texto':
@@ -1064,6 +1204,13 @@ function validarMensagem(mensagem: MensagemSaida) {
       return;
     case 'cartilha':
       exigirTexto(mensagem.legenda, LIMITES.legenda, 'A legenda da cartilha');
+      return;
+    case 'formulario':
+      exigirTexto(mensagem.texto, LIMITES.corpoInterativo, 'O texto do formulário');
+      exigirTexto(mensagem.textoBotao, LIMITES.botaoFormulario, 'O botão do formulário');
+      if (JSON.stringify(mensagem.dados).length > LIMITES.dadosFormulario) {
+        throw new ConvexError('Os textos do formulário são longos demais.');
+      }
       return;
     case 'midia': {
       let url: URL;

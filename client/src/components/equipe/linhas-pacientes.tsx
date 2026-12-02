@@ -85,7 +85,14 @@ export function LinhasPacientes({
                   ) : (
                     <span>Sem check-in concluído</span>
                   )}
-                  {linha.checkinEmAndamento ? <span>Check-in em andamento</span> : null}
+                  {linha.formularioPendenteDesde !== null ? (
+                    <span>
+                      Formulário do Termômetro sem resposta desde{' '}
+                      {data(linha.formularioPendenteDesde)}
+                    </span>
+                  ) : linha.checkinEmAndamento ? (
+                    <span>Check-in em andamento</span>
+                  ) : null}
                   {!linha.aceitouTermo ? <span>Ainda não aceitou o termo</span> : null}
                   {linha.aceitouTermo && !linha.cadastroCompleto ? (
                     <span>Cadastro incompleto</span>

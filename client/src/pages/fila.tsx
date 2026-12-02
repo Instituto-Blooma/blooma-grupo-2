@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react';
 import { useNavigate, useSearch } from '@tanstack/react-router';
 import { usePaginatedQuery, useQuery } from 'convex/react';
-import { AlertTriangle, HelpCircle } from 'lucide-react';
+import { AlertTriangle, ClipboardList, Clock, HelpCircle, ListOrdered } from 'lucide-react';
 import { AppShell, type Hospital } from '@/components/equipe/app-shell';
 import { LinhasPacientes } from '@/components/equipe/linhas-pacientes';
 import { Button } from '@/components/ui/button';
@@ -9,7 +9,7 @@ import { api } from '../../../convex/_generated/api';
 
 const POR_PAGINA = 25;
 
-type Filtro = 'todos' | 'risco' | 'nao_entendeu';
+type Filtro = 'todos' | 'espera' | 'formulario' | 'risco' | 'nao_entendeu';
 type Contagem = { total: number; mais: boolean };
 
 function numero(contagem: Contagem | undefined) {
@@ -43,10 +43,7 @@ function Fila({ hospital, filtro }: { hospital: Hospital; filtro: Filtro }) {
     <div className="space-y-6">
       <div>
         <h1 className="font-serif text-3xl sm:text-4xl">Fila</h1>
-        <p className="mt-2 max-w-2xl text-muted-foreground">
-          Casos abertos, do mais urgente para o menos urgente. Na mesma prioridade, quem espera há
-          mais tempo vem antes.
-        </p>
+        <p className="mt-2 max-w-2xl text-muted-foreground">{DESCRICAO[filtro]}</p>
       </div>
 
       <AlertasDaFila resumo={resumo} aoEscolher={setFiltro} />
@@ -54,7 +51,16 @@ function Fila({ hospital, filtro }: { hospital: Hospital; filtro: Filtro }) {
       <div className="space-y-4">
         <div className="flex flex-wrap gap-2" role="group" aria-label="Filtrar a fila">
           <BotaoFiltro ativo={filtro === 'todos'} aoClicar={() => setFiltro('todos')}>
-            Todos os casos
+            <ListOrdered className="mr-1.5 h-3.5 w-3.5" aria-hidden />
+            Prioridade
+          </BotaoFiltro>
+          <BotaoFiltro ativo={filtro === 'espera'} aoClicar={() => setFiltro('espera')}>
+            <Clock className="mr-1.5 h-3.5 w-3.5" aria-hidden />
+            Tempo de espera
+          </BotaoFiltro>
+          <BotaoFiltro ativo={filtro === 'formulario'} aoClicar={() => setFiltro('formulario')}>
+            <ClipboardList className="mr-1.5 h-3.5 w-3.5" aria-hidden />
+            Check-in sem resposta há mais de 24h ({numero(resumo?.formularioSemResposta)})
           </BotaoFiltro>
           <BotaoFiltro ativo={filtro === 'risco'} aoClicar={() => setFiltro('risco')}>
             <AlertTriangle className="mr-1.5 h-3.5 w-3.5" aria-hidden />
@@ -69,19 +75,33 @@ function Fila({ hospital, filtro }: { hospital: Hospital; filtro: Filtro }) {
           linhas={results}
           status={status}
           carregarMais={() => loadMore(POR_PAGINA)}
-          vazio={
-            filtro === 'risco'
-              ? 'Nenhum caso aberto com sinal de risco.'
-              : filtro === 'nao_entendeu'
-                ? 'Nenhum caso aberto em que o robô não entendeu as respostas.'
-                : 'Nenhum caso aberto agora. Check-ins com prioridade urgente, alta ou moderada aparecem aqui.'
-          }
+          vazio={VAZIO[filtro]}
           mostrarCaso="fila"
         />
       </div>
     </div>
   );
 }
+
+const DESCRICAO: Record<Filtro, string> = {
+  todos:
+    'Casos abertos, do mais urgente para o menos urgente. Na mesma prioridade, quem espera há mais tempo vem antes.',
+  espera:
+    'Casos abertos por tempo de espera: quem fez o check-in há mais tempo fica em cima, os mais recentes embaixo.',
+  formulario:
+    'Pacientes que receberam o formulário do Termômetro de Distresse e não terminaram em 24 horas. Elas ainda não têm caso aberto: dá para escrever para elas pela ficha.',
+  risco: 'Casos abertos com sinal de risco, do mais urgente para o menos urgente.',
+  nao_entendeu: 'Casos abertos em que o robô não entendeu as respostas.',
+};
+
+const VAZIO: Record<Filtro, string> = {
+  todos:
+    'Nenhum caso aberto agora. Check-ins com prioridade urgente, alta ou moderada aparecem aqui.',
+  espera: 'Nenhum caso aberto agora.',
+  formulario: 'Nenhuma paciente com o formulário do Termômetro sem resposta há mais de 24 horas.',
+  risco: 'Nenhum caso aberto com sinal de risco.',
+  nao_entendeu: 'Nenhum caso aberto em que o robô não entendeu as respostas.',
+};
 
 function BotaoFiltro({
   ativo,

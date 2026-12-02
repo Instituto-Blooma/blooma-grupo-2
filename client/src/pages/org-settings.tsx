@@ -391,6 +391,16 @@ function Configuracoes({ hospital }: { hospital: Hospital }) {
             'Nenhum protocolo publicado: a primeira triagem vai usar o rascunho, com os textos oficiais pendentes.'
           )}
         </Bloco>
+        {dados ? (
+          <TermometroPorFormulario
+            key={String(dados.configuracao.tdPorFormulario)}
+            hospital={hospital}
+            ligado={dados.configuracao.tdPorFormulario}
+            disponivel={dados.formularioTdDisponivel}
+            cabe={dados.protocolo?.cabeNoFormularioTd ?? true}
+            podeEditar={dados.podeEditar}
+          />
+        ) : null}
         <TextoConfiguravel
           key={`boas-vindas-${dados?.configuracao.boasVindas ?? ''}`}
           hospital={hospital}
@@ -425,6 +435,15 @@ function Configuracoes({ hospital }: { hospital: Hospital }) {
           titulo="Mensagem para quando ela escreve algo que não é resposta"
           descricao="Este número não é um canal para pedir atendimento. Troque [canal de atendimento do hospital] pelo canal certo quando ele for definido."
           texto={dados?.configuracao.mensagemLivre ?? ''}
+          podeEditar={dados?.podeEditar ?? false}
+        />
+        <TextoConfiguravel
+          key={`robo-${dados?.configuracao.mensagemRoboNaoEntendeu ?? ''}`}
+          hospital={hospital}
+          campo="mensagemRoboNaoEntendeu"
+          titulo="Mensagem para quando o robô não entende"
+          descricao="O robô manda este texto quando não entende 3 respostas seguidas, e o caso vai para a fila. Troque [canal de atendimento do hospital] pelo canal certo quando ele for definido."
+          texto={dados?.configuracao.mensagemRoboNaoEntendeu ?? ''}
           podeEditar={dados?.podeEditar ?? false}
         />
         {dados ? (
@@ -780,6 +799,69 @@ function Linha({ nome, children }: { nome: string; children: ReactNode }) {
 }
 
 /** A text the bot sends, editable by the team manager (read-only for the others). */
+/** Distress Thermometer as a WhatsApp form, or by messages (the backup). */
+function TermometroPorFormulario({
+  hospital,
+  ligado,
+  disponivel,
+  cabe,
+  podeEditar,
+}: {
+  hospital: Hospital;
+  ligado: boolean;
+  disponivel: boolean;
+  cabe: boolean;
+  podeEditar: boolean;
+}) {
+  const salvar = useMutation(api.equipe.salvarConfiguracoes);
+  const [marcado, setMarcado] = useState(ligado);
+  const [salvando, setSalvando] = useState(false);
+  const comoVai = !ligado
+    ? 'por mensagens: a nota, depois cada grupo de problemas com "Certo" / "Corrigir".'
+    : !disponivel
+      ? 'por mensagens, porque o formulário ainda não foi criado na conta da Meta (falta o WHATSAPP_FLOW_TD_ID).'
+      : !cabe
+        ? 'por mensagens, porque o protocolo publicado não cabe nas telas do formulário.'
+        : 'por formulário: uma tela para a nota, uma para cada grupo de problemas e uma para "Outros problemas".';
+  return (
+    <Bloco titulo="Termômetro de Distresse no WhatsApp">
+      <p>
+        <span className="font-medium">Como vai agora:</span> {comoVai}
+      </p>
+      <p className="text-muted-foreground">
+        Se ela não terminar o formulário em 24 horas, a equipe recebe um aviso no site. Se não
+        conseguir abrir, ela pode escrever TEXTO para responder por mensagens.
+      </p>
+      {podeEditar ? (
+        <form
+          className="space-y-3"
+          onSubmit={(evento) => {
+            evento.preventDefault();
+            setSalvando(true);
+            void executarComAviso(
+              () => salvar({ organizationId: hospital.organizationId, tdPorFormulario: marcado }),
+              'Configuração do termômetro salva.'
+            ).finally(() => setSalvando(false));
+          }}
+        >
+          <label className="flex items-center gap-2">
+            <input
+              type="checkbox"
+              className="h-4 w-4 accent-[hsl(var(--roxo))]"
+              checked={marcado}
+              onChange={(evento) => setMarcado(evento.target.checked)}
+            />
+            Usar o formulário do WhatsApp quando ele estiver pronto
+          </label>
+          <Button type="submit" variant="outline" disabled={salvando || marcado === ligado}>
+            Salvar
+          </Button>
+        </form>
+      ) : null}
+    </Bloco>
+  );
+}
+
 function TextoConfiguravel({
   hospital,
   campo,
@@ -789,7 +871,12 @@ function TextoConfiguravel({
   podeEditar,
 }: {
   hospital: Hospital;
-  campo: 'boasVindas' | 'mensagemFinal' | 'explicacaoListaProblemas' | 'mensagemLivre';
+  campo:
+    | 'boasVindas'
+    | 'mensagemFinal'
+    | 'explicacaoListaProblemas'
+    | 'mensagemLivre'
+    | 'mensagemRoboNaoEntendeu';
   titulo: string;
   descricao: string;
   texto: string;

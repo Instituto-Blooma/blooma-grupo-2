@@ -32,6 +32,7 @@ import {
 import type { MensagemRecebida, MensagemSaida, ResultadoRecebimento } from './canal';
 import { mensagemDaCartilha } from './cartilha';
 import { configuracaoDoHospital } from './lib/configuracaoTriagem';
+import { textoDoFormulario } from './lib/formularioTermometro';
 import { requireUserId } from './lib/auth';
 import { tenantsClient } from './lib/tenantsClient';
 import { normalizarTexto } from './lib/texto';
@@ -109,20 +110,24 @@ export async function receberMensagemDaPaciente(
   let paciente = await obterOuCriarPaciente(ctx, mensagem.telefone);
   const textoNormalizado = normalizarTexto(mensagem.texto);
   const consentiu = await temConsentimentoAtual(ctx, paciente);
+  // A finished form: what she wrote in it is kept and checked like a typed message.
+  const textoDaPaciente = mensagem.formulario
+    ? textoDoFormulario(mensagem.formulario.campos)
+    : mensagem.texto;
 
   // 1. Risk words come first, even before the consent term.
-  if (await contemPalavraDeRisco(ctx, textoNormalizado)) {
+  if (await contemPalavraDeRisco(ctx, normalizarTexto(textoDaPaciente))) {
     await ctx.db.insert('alertasCrise', {
       telefone: paciente.telefone,
       ...(paciente.organizationId ? { organizationId: paciente.organizationId } : {}),
       criadoEm: Date.now(),
     });
     if (consentiu) {
-      await guardarMensagemDaPaciente(ctx, paciente, mensagem.texto);
+      await guardarMensagemDaPaciente(ctx, paciente, textoDaPaciente);
     }
     await enviarTextoDoRobo(ctx, paciente.telefone, MENSAGEM_CRISE);
     // The case becomes urgent in the team queue (and an open check-in stops here).
-    await registrarPalavraDeRisco(ctx, paciente);
+    await registrarPalavraDeRisco(ctx, paciente, mensagem.formulario);
     return CANCELAR;
   }
 
@@ -180,7 +185,7 @@ export async function receberMensagemDaPaciente(
   }
 
   // 6. Consented: keep the text for the hospital team, then the triage flow (convex/triagem.ts).
-  await guardarMensagemDaPaciente(ctx, paciente, mensagem.texto);
+  await guardarMensagemDaPaciente(ctx, paciente, textoDaPaciente);
   await tratarMensagemDepoisDoAceite(ctx, paciente, mensagem);
   return SEM_CANCELAR;
 }

@@ -3,6 +3,12 @@
 //
 //   pnpm run whatsapp:simular 01-texto-oi
 //   pnpm run whatsapp:simular 04-numero-digitado --mesmo-id   # keep the message ID (dedupe test)
+//   pnpm run whatsapp:simular 01-texto-oi --telefone 5511900000001 --texto "Oi, sou uma paciente do ACC"
+//   pnpm run whatsapp:simular 02-botao-tocado --telefone 5511900000001 --opcao termo_aceito --titulo Aceito
+//
+// --telefone  another patient (replaces the sender)
+// --texto     what she writes (text examples)
+// --opcao     ID of the button or list row she taps (interactive examples); --titulo its title
 //
 // By default each run gets the current time and a fresh message ID, so the same example can be
 // sent many times. With --mesmo-id the ID from the file is kept: the second send is ignored.
@@ -20,8 +26,19 @@ function listarExemplos() {
 }
 
 const args = process.argv.slice(2);
-const nome = args.find((arg) => !arg.startsWith('--'))?.replace(/\.json$/, '');
+const COM_VALOR = new Set(['--telefone', '--texto', '--opcao', '--titulo']);
+const opcao = (nomeDaOpcao) => {
+  const indice = args.indexOf(`--${nomeDaOpcao}`);
+  return indice === -1 ? undefined : args[indice + 1];
+};
+const nome = args
+  .find((arg, indice) => !arg.startsWith('--') && !COM_VALOR.has(args[indice - 1]))
+  ?.replace(/\.json$/, '');
 const mesmoId = args.includes('--mesmo-id');
+const telefone = opcao('telefone')?.replace(/\D+/g, '');
+const texto = opcao('texto');
+const idOpcao = opcao('opcao');
+const titulo = opcao('titulo');
 
 if (!nome) {
   log('whatsapp', `Escolha um exemplo: ${listarExemplos().join(', ')}`);
@@ -50,6 +67,14 @@ for (const entry of corpo.entry ?? []) {
     for (const item of [...(change.value?.messages ?? []), ...(change.value?.statuses ?? [])]) {
       item.timestamp = agora;
       if (!mesmoId) item.id = `${item.id}-${sufixo}`;
+      if (telefone && item.from) item.from = telefone;
+      if (texto !== undefined && item.text) item.text.body = texto;
+      const resposta = item.interactive?.button_reply ?? item.interactive?.list_reply;
+      if (resposta && idOpcao) resposta.id = idOpcao;
+      if (resposta && titulo) resposta.title = titulo;
+    }
+    if (telefone) {
+      for (const contato of change.value?.contacts ?? []) contato.wa_id = telefone;
     }
   }
 }

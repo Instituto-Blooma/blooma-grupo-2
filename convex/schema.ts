@@ -23,6 +23,13 @@ export const perguntaValidator = v.union(
   })
 );
 
+/** One option of a form list (WhatsApp Flow radio buttons or checkboxes). */
+export const itemFormularioValidator = v.object({
+  id: v.string(),
+  title: v.string(),
+  description: v.optional(v.string()),
+});
+
 /** Provider-neutral outgoing message. `convex/canal.ts` turns it into the WhatsApp payload. */
 export const mensagemSaidaValidator = v.union(
   v.object({ tipo: v.literal('texto'), texto: v.string() }),
@@ -41,6 +48,20 @@ export const mensagemSaidaValidator = v.union(
     organizationId: v.string(),
     legenda: v.string(),
     nomeArquivo: v.string(),
+  }),
+  // A WhatsApp Flow (form) without our own server: the answers come back to the webhook when she
+  // finishes it. The Flow ID comes from the environment when it is delivered (convex/canal.ts).
+  v.object({
+    tipo: v.literal('formulario'),
+    /** Which form: today only the Distress Thermometer. */
+    formulario: v.literal('termometro'),
+    texto: v.string(),
+    textoBotao: v.string(),
+    /** Comes back with the answers, to match them to the check-in. */
+    token: v.string(),
+    primeiraTela: v.string(),
+    /** Texts and item lists shown on the screens (from the published protocol). */
+    dados: v.record(v.string(), v.union(v.string(), v.array(itemFormularioValidator))),
   })
 );
 
@@ -180,8 +201,22 @@ const schema = defineSchema({
     alertaRisco: v.optional(v.boolean()),
     /** Open case has the "bot did not understand her" alert: queue filter. */
     alertaRobo: v.optional(v.boolean()),
+    /**
+     * When the Distress Thermometer form was sent, once 24 h passed without an answer (queue filter
+     * "Formulário sem resposta"). Cleared when she answers or the triage stops.
+     */
+    formularioPendenteDesde: v.optional(v.number()),
   })
     .index('by_telefone', ['telefone'])
+    .index('by_organizationId_and_naFila_and_naFilaDesde', [
+      'organizationId',
+      'naFila',
+      'naFilaDesde',
+    ])
+    .index('by_organizationId_and_formularioPendenteDesde', [
+      'organizationId',
+      'formularioPendenteDesde',
+    ])
     .index('by_organizationId', ['organizationId'])
     .index('by_organizationId_and_exclusaoPedidaEm', ['organizationId', 'exclusaoPedidaEm'])
     .index('by_organizationId_and_naFila_and_ordemFila_and_naFilaDesde', [
@@ -271,10 +306,12 @@ const schema = defineSchema({
     mensagemFinal: v.optional(v.string()),
     explicacaoListaProblemas: v.optional(v.string()),
     mensagemLivre: v.optional(v.string()),
+    mensagemRoboNaoEntendeu: v.optional(v.string()),
     cortes: v.optional(cortesValidator),
     regra: v.optional(regraValidator),
     gadPhqSomenteAcimaDoCorteDT: v.optional(v.boolean()),
     checkinSemanalAtivo: v.optional(v.boolean()),
+    tdPorFormulario: v.optional(v.boolean()),
     atualizadoEm: v.number(),
     atualizadoPor: v.optional(v.id('users')),
   }).index('by_organizationId', ['organizationId']),
@@ -310,6 +347,22 @@ const schema = defineSchema({
     selecaoPendente: v.optional(v.array(v.number())),
     /** Typed answers in a row that could not be read (3 → the team takes over). */
     tentativasInvalidas: v.optional(v.number()),
+    /**
+     * Distress Thermometer sent as a WhatsApp Flow (form). `aguardando` until she finishes it;
+     * `trocado_por_texto` when it went on by messages (she typed instead, or the form failed).
+     */
+    formularioTd: v.optional(
+      v.object({
+        enviadoEm: v.number(),
+        situacao: v.union(
+          v.literal('aguardando'),
+          v.literal('respondido'),
+          v.literal('trocado_por_texto')
+        ),
+        /** 24 h passed without an answer: she shows in the queue filter (no alert). */
+        avisoEquipeEm: v.optional(v.number()),
+      })
+    ),
     // OLD example-scale check-ins.
     escalaId: v.optional(v.id('escalasTriagem')),
     escalaVersao: v.optional(v.string()),

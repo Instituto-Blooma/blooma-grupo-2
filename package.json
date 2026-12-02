@@ -35,6 +35,7 @@
     "check:all": "pnpm run check:fix",
     "seed:dev": "node script/seed.mjs dev",
     "whatsapp:simular": "node script/simular-whatsapp.mjs",
+    "whatsapp:formulario": "node script/simular-formulario.mjs",
     "dados:apagar-teste": "node script/apagar-dados-teste.mjs",
     "demo:pacientes": "node script/criar-pacientes-ficticias.mjs"
   },

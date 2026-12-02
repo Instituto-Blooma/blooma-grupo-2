@@ -36,7 +36,8 @@ import {
 } from './pacientes';
 import { ultimoProtocolo } from './triagem';
 import { cartilhaDoHospital } from './cartilha';
-import { cartilhaDeReserva } from './canal';
+import { cartilhaDeReserva, formularioTdDisponivel } from './canal';
+import { protocoloCabeNoFormulario } from './lib/formularioTermometro';
 import { acimaDoCorte, faixaDaNota } from './lib/protocolo';
 
 const MAX_TEXTO_MENSAGEM = 3000;
@@ -107,13 +108,17 @@ async function nomeDoProfissional(ctx: QueryCtx | MutationCtx, userId: Id<'users
 
 const filtroFilaValidator = v.union(
   v.literal('todos'),
+  v.literal('espera'),
+  v.literal('formulario'),
   v.literal('risco'),
   v.literal('nao_entendeu')
 );
 
 /**
  * Open cases of the hospital: urgent first, then high, moderate, low; within each, oldest first.
- * Filter "risco": cases with a real-risk alert. Filter "nao_entendeu": the bot did not understand.
+ * "espera": the same open cases by waiting time only (who waits longest first).
+ * "formulario": patients who did not finish the Distress Thermometer form in 24 h (oldest first;
+ * no case is opened for them). "risco": real-risk alert. "nao_entendeu": the bot did not understand.
  */
 export const fila = query({
   args: {
@@ -144,9 +149,18 @@ export const fila = query({
 
                   .eq('alertaRobo', true)
             )
-          : consulta.withIndex('by_organizationId_and_naFila_and_ordemFila_and_naFilaDesde', (q) =>
-              q.eq('organizationId', args.organizationId).eq('naFila', true)
-            )
+          : filtro === 'espera'
+            ? consulta.withIndex('by_organizationId_and_naFila_and_naFilaDesde', (q) =>
+                q.eq('organizationId', args.organizationId).eq('naFila', true)
+              )
+            : filtro === 'formulario'
+              ? consulta.withIndex('by_organizationId_and_formularioPendenteDesde', (q) =>
+                  q.eq('organizationId', args.organizationId).gte('formularioPendenteDesde', 0)
+                )
+              : consulta.withIndex(
+                  'by_organizationId_and_naFila_and_ordemFila_and_naFilaDesde',
+                  (q) => q.eq('organizationId', args.organizationId).eq('naFila', true)
+                )
     ).paginate(args.paginationOpts);
     return {
       ...pagina,
@@ -160,7 +174,7 @@ export const resumoDaFila = query({
   args: { organizationId: v.string() },
   handler: async (ctx, args) => {
     await requireMembroDoHospital(ctx, args.organizationId);
-    const [comRisco, naoEntendidos, avisos] = await Promise.all([
+    const [comRisco, naoEntendidos, avisos, semFormulario] = await Promise.all([
       ctx.db
         .query('pacientes')
         .withIndex('by_organizationId_and_alertaRisco_and_ordemFila_and_naFilaDesde', (q) =>
@@ -182,6 +196,12 @@ export const resumoDaFila = query({
           q.eq('organizationId', args.organizationId).eq('visto', false)
         )
         .take(MAX_CONTAGEM + 1),
+      ctx.db
+        .query('pacientes')
+        .withIndex('by_organizationId_and_formularioPendenteDesde', (q) =>
+          q.eq('organizationId', args.organizationId).gte('formularioPendenteDesde', 0)
+        )
+        .take(MAX_CONTAGEM + 1),
     ]);
     const contar = (lista: unknown[]) => ({
       total: Math.min(lista.length, MAX_CONTAGEM),
@@ -191,6 +211,7 @@ export const resumoDaFila = query({
       risco: contar(comRisco),
       naoEntendeu: contar(naoEntendidos),
       avisosNaoVistos: contar(avisos),
+      formularioSemResposta: contar(semFormulario),
     };
   },
 });
@@ -343,6 +364,7 @@ async function linhaDaPaciente(ctx: QueryCtx, paciente: Doc<'pacientes'>) {
     checkinEmAndamento: paciente.checkinAtualId !== undefined,
     naFila: paciente.naFila === true,
     naFilaDesde: paciente.naFilaDesde ?? null,
+    formularioPendenteDesde: paciente.formularioPendenteDesde ?? null,
     situacaoCaso: paciente.situacaoCaso ?? null,
     responsavel: paciente.responsavelId
       ? await nomeDoProfissional(ctx, paciente.responsavelId)
@@ -632,8 +654,11 @@ export const configuracoes = query({
             etapasDt: contar('dt'),
             perguntasGad7: contar('gad7'),
             perguntasPhq9: contar('phq9'),
+            cabeNoFormularioTd: protocoloCabeNoFormulario(protocolo),
           }
         : null,
+      /** The thermometer form exists at Meta (WHATSAPP_FLOW_TD_ID), or the channel is simulated. */
+      formularioTdDisponivel: formularioTdDisponivel(),
       configuracao,
       padroes: CONFIGURACAO_PADRAO,
       podeEditar,
@@ -726,10 +751,12 @@ export const salvarConfiguracoes = mutation({
     mensagemFinal: v.optional(v.string()),
     explicacaoListaProblemas: v.optional(v.string()),
     mensagemLivre: v.optional(v.string()),
+    mensagemRoboNaoEntendeu: v.optional(v.string()),
     cortes: v.optional(cortesValidator),
     regra: v.optional(regraValidator),
     gadPhqSomenteAcimaDoCorteDT: v.optional(v.boolean()),
     checkinSemanalAtivo: v.optional(v.boolean()),
+    tdPorFormulario: v.optional(v.boolean()),
   },
   returns: v.null(),
   handler: async (ctx, args) => {
@@ -741,6 +768,7 @@ export const salvarConfiguracoes = mutation({
     const textos = [
       ['boasVindas', 'A mensagem de boas-vindas'],
       ['mensagemFinal', 'A mensagem final da triagem'],
+      ['mensagemRoboNaoEntendeu', 'A mensagem para quando o robô não entende'],
     ] as const;
     for (const [campo, nome] of textos) {
       const valor = args[campo];
@@ -799,6 +827,9 @@ export const salvarConfiguracoes = mutation({
     }
     if (args.gadPhqSomenteAcimaDoCorteDT !== undefined) {
       mudancas.gadPhqSomenteAcimaDoCorteDT = args.gadPhqSomenteAcimaDoCorteDT;
+    }
+    if (args.tdPorFormulario !== undefined) {
+      mudancas.tdPorFormulario = args.tdPorFormulario;
     }
     const salva = await buscarConfiguracao(ctx, args.organizationId);
     if (salva) {

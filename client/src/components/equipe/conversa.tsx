@@ -9,7 +9,7 @@ import { Textarea } from '@/components/ui/textarea';
 import { cn } from '@/lib/utils';
 import { api } from '../../../../convex/_generated/api';
 import type { Id } from '../../../../convex/_generated/dataModel';
-import { dataHora, mensagemDeErro } from './formato';
+import { CONTEUDO_COM_DESTAQUE, DESTAQUE_BLOCO, dataHora, mensagemDeErro } from './formato';
 
 type Mensagem = FunctionReturnType<typeof api.pacientes.listarMensagens>['page'][number];
 
@@ -34,14 +34,14 @@ export function Conversa({
   const mensagens = [...results].toReversed();
 
   return (
-    <Card className="flex flex-col">
-      <CardHeader>
+    <Card className={`flex flex-col ${DESTAQUE_BLOCO.conversa.cartao}`}>
+      <CardHeader className={DESTAQUE_BLOCO.conversa.cabecalho}>
         <CardTitle>Conversa no WhatsApp</CardTitle>
         <CardDescription>
           Tudo o que ela, o robô e a equipe escreveram depois do aceite do termo.
         </CardDescription>
       </CardHeader>
-      <CardContent className="flex flex-col gap-4">
+      <CardContent className={`flex flex-col gap-4 ${CONTEUDO_COM_DESTAQUE}`}>
         <div className="max-h-[32rem] space-y-3 overflow-y-auto rounded-lg border bg-background p-3">
           {status === 'CanLoadMore' || status === 'LoadingMore' ? (
             <div className="text-center">

@@ -1,0 +1,964 @@
+{
+  "version": "7.0",
+  "screens": [
+    {
+      "id": "NOTA",
+      "title": "Termômetro de Distresse",
+      "data": {
+        "introducao": {
+          "type": "string",
+          "__example__": "Instrução do Termômetro de Distresse."
+        },
+        "pergunta_nota": {
+          "type": "string",
+          "__example__": "Pergunta do termômetro."
+        },
+        "opcoes_nota": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "title": {
+                "type": "string"
+              }
+            }
+          },
+          "__example__": [
+            {
+              "id": "0",
+              "title": "0"
+            },
+            {
+              "id": "10",
+              "title": "10"
+            }
+          ]
+        },
+        "instrucao_lista": {
+          "type": "string",
+          "__example__": "Marque os itens que acontecem com você."
+        },
+        "categoria_1": {
+          "type": "string",
+          "__example__": "Nome do grupo de problemas"
+        },
+        "itens_1": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "title": {
+                "type": "string"
+              },
+              "description": {
+                "type": "string"
+              }
+            }
+          },
+          "__example__": [
+            {
+              "id": "1",
+              "title": "Exemplo de item"
+            }
+          ]
+        },
+        "categoria_2": {
+          "type": "string",
+          "__example__": "Nome do grupo de problemas"
+        },
+        "itens_2": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "title": {
+                "type": "string"
+              },
+              "description": {
+                "type": "string"
+              }
+            }
+          },
+          "__example__": [
+            {
+              "id": "1",
+              "title": "Exemplo de item"
+            }
+          ]
+        },
+        "categoria_3": {
+          "type": "string",
+          "__example__": "Nome do grupo de problemas"
+        },
+        "itens_3": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "title": {
+                "type": "string"
+              },
+              "description": {
+                "type": "string"
+              }
+            }
+          },
+          "__example__": [
+            {
+              "id": "1",
+              "title": "Exemplo de item"
+            }
+          ]
+        },
+        "categoria_4": {
+          "type": "string",
+          "__example__": "Nome do grupo de problemas"
+        },
+        "itens_4": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "title": {
+                "type": "string"
+              },
+              "description": {
+                "type": "string"
+              }
+            }
+          },
+          "__example__": [
+            {
+              "id": "1",
+              "title": "Exemplo de item"
+            }
+          ]
+        },
+        "categoria_5": {
+          "type": "string",
+          "__example__": "Nome do grupo de problemas"
+        },
+        "itens_5": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "title": {
+                "type": "string"
+              },
+              "description": {
+                "type": "string"
+              }
+            }
+          },
+          "__example__": [
+            {
+              "id": "1",
+              "title": "Exemplo de item"
+            }
+          ]
+        },
+        "pergunta_outros": {
+          "type": "string",
+          "__example__": "Outros problemas"
+        }
+      },
+      "layout": {
+        "type": "SingleColumnLayout",
+        "children": [
+          {
+            "type": "TextBody",
+            "text": "${data.introducao}"
+          },
+          {
+            "type": "TextBody",
+            "text": "${data.pergunta_nota}"
+          },
+          {
+            "type": "RadioButtonsGroup",
+            "name": "nota",
+            "label": "Sua nota",
+            "required": true,
+            "data-source": "${data.opcoes_nota}"
+          },
+          {
+            "type": "Footer",
+            "label": "Continuar",
+            "on-click-action": {
+              "name": "navigate",
+              "next": {
+                "type": "screen",
+                "name": "PROBLEMAS_1"
+              },
+              "payload": {
+                "instrucao_lista": "${data.instrucao_lista}",
+                "categoria_1": "${data.categoria_1}",
+                "itens_1": "${data.itens_1}",
+                "categoria_2": "${data.categoria_2}",
+                "itens_2": "${data.itens_2}",
+                "categoria_3": "${data.categoria_3}",
+                "itens_3": "${data.itens_3}",
+                "categoria_4": "${data.categoria_4}",
+                "itens_4": "${data.itens_4}",
+                "categoria_5": "${data.categoria_5}",
+                "itens_5": "${data.itens_5}",
+                "pergunta_outros": "${data.pergunta_outros}"
+              }
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "PROBLEMAS_1",
+      "title": "Termômetro de Distresse",
+      "data": {
+        "instrucao_lista": {
+          "type": "string",
+          "__example__": "Marque os itens que acontecem com você."
+        },
+        "categoria_1": {
+          "type": "string",
+          "__example__": "Nome do grupo de problemas"
+        },
+        "itens_1": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "title": {
+                "type": "string"
+              },
+              "description": {
+                "type": "string"
+              }
+            }
+          },
+          "__example__": [
+            {
+              "id": "1",
+              "title": "Exemplo de item"
+            }
+          ]
+        },
+        "categoria_2": {
+          "type": "string",
+          "__example__": "Nome do grupo de problemas"
+        },
+        "itens_2": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "title": {
+                "type": "string"
+              },
+              "description": {
+                "type": "string"
+              }
+            }
+          },
+          "__example__": [
+            {
+              "id": "1",
+              "title": "Exemplo de item"
+            }
+          ]
+        },
+        "categoria_3": {
+          "type": "string",
+          "__example__": "Nome do grupo de problemas"
+        },
+        "itens_3": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "title": {
+                "type": "string"
+              },
+              "description": {
+                "type": "string"
+              }
+            }
+          },
+          "__example__": [
+            {
+              "id": "1",
+              "title": "Exemplo de item"
+            }
+          ]
+        },
+        "categoria_4": {
+          "type": "string",
+          "__example__": "Nome do grupo de problemas"
+        },
+        "itens_4": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "title": {
+                "type": "string"
+              },
+              "description": {
+                "type": "string"
+              }
+            }
+          },
+          "__example__": [
+            {
+              "id": "1",
+              "title": "Exemplo de item"
+            }
+          ]
+        },
+        "categoria_5": {
+          "type": "string",
+          "__example__": "Nome do grupo de problemas"
+        },
+        "itens_5": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "title": {
+                "type": "string"
+              },
+              "description": {
+                "type": "string"
+              }
+            }
+          },
+          "__example__": [
+            {
+              "id": "1",
+              "title": "Exemplo de item"
+            }
+          ]
+        },
+        "pergunta_outros": {
+          "type": "string",
+          "__example__": "Outros problemas"
+        }
+      },
+      "layout": {
+        "type": "SingleColumnLayout",
+        "children": [
+          {
+            "type": "TextCaption",
+            "text": "Problemas: parte 1 de 5"
+          },
+          {
+            "type": "TextHeading",
+            "text": "${data.categoria_1}"
+          },
+          {
+            "type": "TextBody",
+            "text": "${data.instrucao_lista}"
+          },
+          {
+            "type": "CheckboxGroup",
+            "name": "marcados_1",
+            "label": "Marque o que acontece",
+            "required": false,
+            "data-source": "${data.itens_1}"
+          },
+          {
+            "type": "Footer",
+            "label": "Continuar",
+            "on-click-action": {
+              "name": "navigate",
+              "next": {
+                "type": "screen",
+                "name": "PROBLEMAS_2"
+              },
+              "payload": {
+                "instrucao_lista": "${data.instrucao_lista}",
+                "categoria_2": "${data.categoria_2}",
+                "itens_2": "${data.itens_2}",
+                "categoria_3": "${data.categoria_3}",
+                "itens_3": "${data.itens_3}",
+                "categoria_4": "${data.categoria_4}",
+                "itens_4": "${data.itens_4}",
+                "categoria_5": "${data.categoria_5}",
+                "itens_5": "${data.itens_5}",
+                "pergunta_outros": "${data.pergunta_outros}"
+              }
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "PROBLEMAS_2",
+      "title": "Termômetro de Distresse",
+      "data": {
+        "instrucao_lista": {
+          "type": "string",
+          "__example__": "Marque os itens que acontecem com você."
+        },
+        "categoria_2": {
+          "type": "string",
+          "__example__": "Nome do grupo de problemas"
+        },
+        "itens_2": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "title": {
+                "type": "string"
+              },
+              "description": {
+                "type": "string"
+              }
+            }
+          },
+          "__example__": [
+            {
+              "id": "1",
+              "title": "Exemplo de item"
+            }
+          ]
+        },
+        "categoria_3": {
+          "type": "string",
+          "__example__": "Nome do grupo de problemas"
+        },
+        "itens_3": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "title": {
+                "type": "string"
+              },
+              "description": {
+                "type": "string"
+              }
+            }
+          },
+          "__example__": [
+            {
+              "id": "1",
+              "title": "Exemplo de item"
+            }
+          ]
+        },
+        "categoria_4": {
+          "type": "string",
+          "__example__": "Nome do grupo de problemas"
+        },
+        "itens_4": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "title": {
+                "type": "string"
+              },
+              "description": {
+                "type": "string"
+              }
+            }
+          },
+          "__example__": [
+            {
+              "id": "1",
+              "title": "Exemplo de item"
+            }
+          ]
+        },
+        "categoria_5": {
+          "type": "string",
+          "__example__": "Nome do grupo de problemas"
+        },
+        "itens_5": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "title": {
+                "type": "string"
+              },
+              "description": {
+                "type": "string"
+              }
+            }
+          },
+          "__example__": [
+            {
+              "id": "1",
+              "title": "Exemplo de item"
+            }
+          ]
+        },
+        "pergunta_outros": {
+          "type": "string",
+          "__example__": "Outros problemas"
+        }
+      },
+      "layout": {
+        "type": "SingleColumnLayout",
+        "children": [
+          {
+            "type": "TextCaption",
+            "text": "Problemas: parte 2 de 5"
+          },
+          {
+            "type": "TextHeading",
+            "text": "${data.categoria_2}"
+          },
+          {
+            "type": "TextBody",
+            "text": "${data.instrucao_lista}"
+          },
+          {
+            "type": "CheckboxGroup",
+            "name": "marcados_2",
+            "label": "Marque o que acontece",
+            "required": false,
+            "data-source": "${data.itens_2}"
+          },
+          {
+            "type": "Footer",
+            "label": "Continuar",
+            "on-click-action": {
+              "name": "navigate",
+              "next": {
+                "type": "screen",
+                "name": "PROBLEMAS_3"
+              },
+              "payload": {
+                "instrucao_lista": "${data.instrucao_lista}",
+                "categoria_3": "${data.categoria_3}",
+                "itens_3": "${data.itens_3}",
+                "categoria_4": "${data.categoria_4}",
+                "itens_4": "${data.itens_4}",
+                "categoria_5": "${data.categoria_5}",
+                "itens_5": "${data.itens_5}",
+                "pergunta_outros": "${data.pergunta_outros}"
+              }
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "PROBLEMAS_3",
+      "title": "Termômetro de Distresse",
+      "data": {
+        "instrucao_lista": {
+          "type": "string",
+          "__example__": "Marque os itens que acontecem com você."
+        },
+        "categoria_3": {
+          "type": "string",
+          "__example__": "Nome do grupo de problemas"
+        },
+        "itens_3": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "title": {
+                "type": "string"
+              },
+              "description": {
+                "type": "string"
+              }
+            }
+          },
+          "__example__": [
+            {
+              "id": "1",
+              "title": "Exemplo de item"
+            }
+          ]
+        },
+        "categoria_4": {
+          "type": "string",
+          "__example__": "Nome do grupo de problemas"
+        },
+        "itens_4": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "title": {
+                "type": "string"
+              },
+              "description": {
+                "type": "string"
+              }
+            }
+          },
+          "__example__": [
+            {
+              "id": "1",
+              "title": "Exemplo de item"
+            }
+          ]
+        },
+        "categoria_5": {
+          "type": "string",
+          "__example__": "Nome do grupo de problemas"
+        },
+        "itens_5": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "title": {
+                "type": "string"
+              },
+              "description": {
+                "type": "string"
+              }
+            }
+          },
+          "__example__": [
+            {
+              "id": "1",
+              "title": "Exemplo de item"
+            }
+          ]
+        },
+        "pergunta_outros": {
+          "type": "string",
+          "__example__": "Outros problemas"
+        }
+      },
+      "layout": {
+        "type": "SingleColumnLayout",
+        "children": [
+          {
+            "type": "TextCaption",
+            "text": "Problemas: parte 3 de 5"
+          },
+          {
+            "type": "TextHeading",
+            "text": "${data.categoria_3}"
+          },
+          {
+            "type": "TextBody",
+            "text": "${data.instrucao_lista}"
+          },
+          {
+            "type": "CheckboxGroup",
+            "name": "marcados_3",
+            "label": "Marque o que acontece",
+            "required": false,
+            "data-source": "${data.itens_3}"
+          },
+          {
+            "type": "Footer",
+            "label": "Continuar",
+            "on-click-action": {
+              "name": "navigate",
+              "next": {
+                "type": "screen",
+                "name": "PROBLEMAS_4"
+              },
+              "payload": {
+                "instrucao_lista": "${data.instrucao_lista}",
+                "categoria_4": "${data.categoria_4}",
+                "itens_4": "${data.itens_4}",
+                "categoria_5": "${data.categoria_5}",
+                "itens_5": "${data.itens_5}",
+                "pergunta_outros": "${data.pergunta_outros}"
+              }
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "PROBLEMAS_4",
+      "title": "Termômetro de Distresse",
+      "data": {
+        "instrucao_lista": {
+          "type": "string",
+          "__example__": "Marque os itens que acontecem com você."
+        },
+        "categoria_4": {
+          "type": "string",
+          "__example__": "Nome do grupo de problemas"
+        },
+        "itens_4": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "title": {
+                "type": "string"
+              },
+              "description": {
+                "type": "string"
+              }
+            }
+          },
+          "__example__": [
+            {
+              "id": "1",
+              "title": "Exemplo de item"
+            }
+          ]
+        },
+        "categoria_5": {
+          "type": "string",
+          "__example__": "Nome do grupo de problemas"
+        },
+        "itens_5": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "title": {
+                "type": "string"
+              },
+              "description": {
+                "type": "string"
+              }
+            }
+          },
+          "__example__": [
+            {
+              "id": "1",
+              "title": "Exemplo de item"
+            }
+          ]
+        },
+        "pergunta_outros": {
+          "type": "string",
+          "__example__": "Outros problemas"
+        }
+      },
+      "layout": {
+        "type": "SingleColumnLayout",
+        "children": [
+          {
+            "type": "TextCaption",
+            "text": "Problemas: parte 4 de 5"
+          },
+          {
+            "type": "TextHeading",
+            "text": "${data.categoria_4}"
+          },
+          {
+            "type": "TextBody",
+            "text": "${data.instrucao_lista}"
+          },
+          {
+            "type": "CheckboxGroup",
+            "name": "marcados_4",
+            "label": "Marque o que acontece",
+            "required": false,
+            "data-source": "${data.itens_4}"
+          },
+          {
+            "type": "Footer",
+            "label": "Continuar",
+            "on-click-action": {
+              "name": "navigate",
+              "next": {
+                "type": "screen",
+                "name": "PROBLEMAS_5"
+              },
+              "payload": {
+                "instrucao_lista": "${data.instrucao_lista}",
+                "categoria_5": "${data.categoria_5}",
+                "itens_5": "${data.itens_5}",
+                "pergunta_outros": "${data.pergunta_outros}"
+              }
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "PROBLEMAS_5",
+      "title": "Termômetro de Distresse",
+      "data": {
+        "instrucao_lista": {
+          "type": "string",
+          "__example__": "Marque os itens que acontecem com você."
+        },
+        "categoria_5": {
+          "type": "string",
+          "__example__": "Nome do grupo de problemas"
+        },
+        "itens_5": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "title": {
+                "type": "string"
+              },
+              "description": {
+                "type": "string"
+              }
+            }
+          },
+          "__example__": [
+            {
+              "id": "1",
+              "title": "Exemplo de item"
+            }
+          ]
+        },
+        "pergunta_outros": {
+          "type": "string",
+          "__example__": "Outros problemas"
+        }
+      },
+      "layout": {
+        "type": "SingleColumnLayout",
+        "children": [
+          {
+            "type": "TextCaption",
+            "text": "Problemas: parte 5 de 5"
+          },
+          {
+            "type": "TextHeading",
+            "text": "${data.categoria_5}"
+          },
+          {
+            "type": "TextBody",
+            "text": "${data.instrucao_lista}"
+          },
+          {
+            "type": "CheckboxGroup",
+            "name": "marcados_5",
+            "label": "Marque o que acontece",
+            "required": false,
+            "data-source": "${data.itens_5}"
+          },
+          {
+            "type": "Footer",
+            "label": "Continuar",
+            "on-click-action": {
+              "name": "navigate",
+              "next": {
+                "type": "screen",
+                "name": "OUTROS"
+              },
+              "payload": {
+                "pergunta_outros": "${data.pergunta_outros}"
+              }
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "OUTROS",
+      "title": "Termômetro de Distresse",
+      "terminal": true,
+      "success": true,
+      "data": {
+        "pergunta_outros": {
+          "type": "string",
+          "__example__": "Outros problemas"
+        }
+      },
+      "layout": {
+        "type": "SingleColumnLayout",
+        "children": [
+          {
+            "type": "TextHeading",
+            "text": "${data.pergunta_outros}"
+          },
+          {
+            "type": "TextArea",
+            "name": "outros",
+            "label": "Outros problemas",
+            "required": false,
+            "helper-text": "Opcional. Escreva com as suas palavras."
+          },
+          {
+            "type": "Footer",
+            "label": "Enviar",
+            "on-click-action": {
+              "name": "complete",
+              "payload": {
+                "nota": "${screen.NOTA.form.nota}",
+                "marcados_1": "${screen.PROBLEMAS_1.form.marcados_1}",
+                "marcados_2": "${screen.PROBLEMAS_2.form.marcados_2}",
+                "marcados_3": "${screen.PROBLEMAS_3.form.marcados_3}",
+                "marcados_4": "${screen.PROBLEMAS_4.form.marcados_4}",
+                "marcados_5": "${screen.PROBLEMAS_5.form.marcados_5}",
+                "outros": "${form.outros}"
+              }
+            }
+          }
+        ]
+      }
+    }
+  ]
+}
