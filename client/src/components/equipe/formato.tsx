@@ -75,6 +75,31 @@ export function categoriaDoAlerta(tipo: TipoAlerta): CategoriaAlerta {
   return tipo === 'robo_nao_entendeu' ? 'nao_entendeu' : 'risco';
 }
 
+/**
+ * Each block of the patient record has its own color from the palette (light shade behind the
+ * title, darker line on top), so the team finds it at a glance: alerts in peach/orange, check-ins
+ * in lavender/purple, the conversation in light blue, sign-up and case history only with a line.
+ */
+export const DESTAQUE_BLOCO = {
+  alertas: {
+    cartao: 'overflow-hidden border-t-4 border-t-laranja',
+    cabecalho: 'border-b border-card-border bg-pessego/70 dark:bg-laranja/15',
+  },
+  checkins: {
+    cartao: 'overflow-hidden border-t-4 border-t-roxo',
+    cabecalho: 'border-b border-card-border bg-lavanda-clara dark:bg-roxo/20',
+  },
+  conversa: {
+    cartao: 'overflow-hidden border-t-4 border-t-azul-medio',
+    cabecalho: 'border-b border-card-border bg-azul-clarinho dark:bg-azul/40',
+  },
+  cadastro: { cartao: 'overflow-hidden border-t-4 border-t-lavanda', cabecalho: '' },
+  historico: { cartao: 'overflow-hidden border-t-4 border-t-azul', cabecalho: '' },
+} as const;
+
+/** The content right under a colored title needs space on top. */
+export const CONTEUDO_COM_DESTAQUE = 'pt-5';
+
 export const CLASSE_CATEGORIA: Record<CategoriaAlerta, string> = {
   risco: 'border-pessego bg-pessego text-laranja-escuro',
   nao_entendeu: 'border-azul-clarinho bg-azul-clarinho text-azul-profundo',

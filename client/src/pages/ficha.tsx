@@ -15,6 +15,8 @@ import {
   resumoDasNotas,
   ROTULO_SITUACAO,
   categoriaDoAlerta,
+  CONTEUDO_COM_DESTAQUE,
+  DESTAQUE_BLOCO,
   SeloAlerta,
   SeloPrioridade,
 } from '@/components/equipe/formato';
@@ -197,15 +199,15 @@ function AlertasCard({ ficha }: { ficha: Ficha }) {
   // Risk words written before the sign-up existed are only in the hospital-wide crisis list.
   const riscoAntigo = deRisco.length === 0 ? ficha.alertasDeCrise : [];
   return (
-    <Card>
-      <CardHeader>
+    <Card className={DESTAQUE_BLOCO.alertas.cartao}>
+      <CardHeader className={DESTAQUE_BLOCO.alertas.cabecalho}>
         <CardTitle>Alertas</CardTitle>
         <CardDescription>
           Separados em dois tipos: sinal de risco real e respostas que o robô não entendeu.
         </CardDescription>
       </CardHeader>
-      <CardContent className="space-y-5">
-        <section className="space-y-2">
+      <CardContent className={`space-y-5 ${CONTEUDO_COM_DESTAQUE}`}>
+        <section className="space-y-2 rounded-lg border border-pessego bg-pessego/40 p-3 dark:border-laranja/40 dark:bg-laranja/10">
           <h3 className="flex items-center gap-2 text-base font-semibold text-laranja-escuro dark:text-laranja-claro">
             <AlertTriangle className="h-4 w-4" aria-hidden />
             Sinais de risco
@@ -223,7 +225,7 @@ function AlertasCard({ ficha }: { ficha: Ficha }) {
             </ul>
           )}
         </section>
-        <section className="space-y-2">
+        <section className="space-y-2 rounded-lg border border-azul-clarinho bg-azul-clarinho/50 p-3 dark:border-azul dark:bg-azul/30">
           <h3 className="flex items-center gap-2 text-base font-semibold text-azul-profundo dark:text-azul-clarinho">
             <HelpCircle className="h-4 w-4" aria-hidden />
             Respostas que o robô não entendeu
@@ -268,8 +270,8 @@ function CheckinsCard({ pacienteId }: { pacienteId: Id<'pacientes'> }) {
     { initialNumItems: CHECKINS_POR_PAGINA }
   );
   return (
-    <Card>
-      <CardHeader>
+    <Card className={DESTAQUE_BLOCO.checkins.cartao}>
+      <CardHeader className={DESTAQUE_BLOCO.checkins.cabecalho}>
         <CardTitle>Check-ins</CardTitle>
         <CardDescription>
           Respostas e pontos de cada check-in, do mais recente para o mais antigo. A prioridade vem
@@ -277,7 +279,7 @@ function CheckinsCard({ pacienteId }: { pacienteId: Id<'pacientes'> }) {
           pontos decide.
         </CardDescription>
       </CardHeader>
-      <CardContent className="space-y-4">
+      <CardContent className={`space-y-4 ${CONTEUDO_COM_DESTAQUE}`}>
         {status === 'LoadingFirstPage' ? (
           <p className="text-sm text-muted-foreground">Carregando...</p>
         ) : results.length === 0 ? (
@@ -314,7 +316,7 @@ const ROTULO_INTERRUPCAO: Record<NonNullable<Checkin['motivoInterrupcao']>, stri
 
 function CheckinItem({ checkin }: { checkin: Checkin }) {
   return (
-    <div className="rounded-lg border p-4 space-y-3">
+    <div className="space-y-3 rounded-lg border border-l-4 border-l-roxo bg-lavanda-clara/30 p-4 dark:bg-roxo/10">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="space-y-0.5">
           <p className="text-sm font-medium">
@@ -567,7 +569,7 @@ const ROTULO_ETAPA: Record<NonNullable<Ficha['etapaCadastro']>, string> = {
 function CadastroCard({ ficha, pacienteId }: { ficha: Ficha; pacienteId: Id<'pacientes'> }) {
   const [editando, setEditando] = useState(false);
   return (
-    <Card>
+    <Card className={DESTAQUE_BLOCO.cadastro.cartao}>
       <CardHeader className="flex flex-row items-start justify-between gap-2 space-y-0">
         <div className="space-y-1.5">
           <CardTitle>Cadastro</CardTitle>
@@ -690,7 +692,7 @@ function EditarCadastro({
 function HistoricoDoCasoCard({ ficha }: { ficha: Ficha }) {
   if (ficha.eventos.length === 0) return null;
   return (
-    <Card>
+    <Card className={DESTAQUE_BLOCO.historico.cartao}>
       <CardHeader>
         <CardTitle>Histórico do caso</CardTitle>
       </CardHeader>
