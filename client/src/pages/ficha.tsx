@@ -419,7 +419,7 @@ function ResultadoDaTriagem({ checkin }: { checkin: Checkin }) {
       ) : null}
 
       <BlocoDeEscala
-        titulo="Termômetro de Distresse (DT)"
+        titulo="Termômetro de Distress (DT)"
         resumo={
           resultados?.dt !== undefined ? (
             <>
@@ -466,7 +466,7 @@ function ResultadoDaTriagem({ checkin }: { checkin: Checkin }) {
 
       {resultados?.gadPhqNaoAplicados ? (
         <p className="rounded-md bg-azul-clarinho px-3 py-2 text-azul-profundo">
-          GAD-7 e PHQ-9 não aplicados: o termômetro ficou abaixo do corte.
+          PHQ-9 e GAD-7 não aplicados: o termômetro ficou abaixo do corte.
         </p>
       ) : (
         <>

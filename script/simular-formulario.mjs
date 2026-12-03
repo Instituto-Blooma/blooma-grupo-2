@@ -1,12 +1,12 @@
 // Simulates a patient finishing the Distress Thermometer form (WhatsApp Flow) in simulated mode:
-// sends the same webhook Meta sends (an `nfm_reply`) to the local Convex backend.
+// sends the same webhook Meta sends (an `nfm_reply`) to the local Convex backend. Everyone answers
+// the whole DT: the thermometer, the problem list and "Outros problemas:".
 //
-//   pnpm run whatsapp:formulario -- --telefone 5511999998888 --nota 7
-//   pnpm run whatsapp:formulario -- --telefone 5511999998888 --nota 3 --grupo1 1,2 --grupo5 1 --outros "dor nas costas"
+//   pnpm run whatsapp:formulario -- --telefone 5511999998888 --nota 8 --grupo1 1,2 --grupo5 8,17 --outros "dor nas costas"
 //
 // --nota       thermometer value (0 to 10)
-// --grupo1…5   numbers of the items she marked in each problem group (1 = first item)
-// --outros     what she wrote in "Outros problemas" (optional)
+// --grupo1…5   numbers of the items marked SIM in each problem group (1 = first item)
+// --outros     what she wrote in "Outros problemas:" (optional)
 //
 // The form token is read from the open triage of that phone (npx convex run).
 import { readEnvLocalVar } from './env-file.mjs';
@@ -20,7 +20,7 @@ function opcao(nome) {
 const telefone = opcao('telefone')?.replace(/\D+/g, '');
 const nota = opcao('nota');
 if (!telefone || nota === undefined) {
-  log('formulario', 'Use: pnpm run whatsapp:formulario -- --telefone 5511999998888 --nota 7');
+  log('formulario', 'Use: pnpm run whatsapp:formulario -- --telefone 5511999998888 --nota 8');
   process.exit(1);
 }
 
@@ -49,7 +49,14 @@ aberto.itensPorCategoria.forEach((total, indice) => {
     .split(/[\s,]+/)
     .filter(Boolean)
     .filter((numero) => Number(numero) >= 1 && Number(numero) <= total);
-  resposta[`marcados_${indice + 1}`] = marcados;
+  // The last group is split in two lists in the form (at most 20 items each).
+  if (indice === aberto.itensPorCategoria.length - 1) {
+    const metade = Math.ceil(total / 2);
+    resposta[`marcados_${indice + 1}`] = marcados.filter((numero) => Number(numero) <= metade);
+    resposta[`marcados_${indice + 1}b`] = marcados.filter((numero) => Number(numero) > metade);
+  } else {
+    resposta[`marcados_${indice + 1}`] = marcados;
+  }
 });
 const outros = opcao('outros');
 if (outros) resposta.outros = outros;

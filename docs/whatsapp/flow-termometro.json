@@ -3,15 +3,15 @@
   "screens": [
     {
       "id": "NOTA",
-      "title": "Termômetro de Distresse",
+      "title": "Termômetro de Distress",
       "data": {
-        "introducao": {
+        "titulo": {
           "type": "string",
-          "__example__": "Instrução do Termômetro de Distresse."
+          "__example__": "DT - Termômetro de Distress e Lista de Problemas"
         },
         "pergunta_nota": {
           "type": "string",
-          "__example__": "Pergunta do termômetro."
+          "__example__": "Primeiramente, marque um número de 0 a 10."
         },
         "opcoes_nota": {
           "type": "array",
@@ -23,27 +23,40 @@
               },
               "title": {
                 "type": "string"
+              },
+              "description": {
+                "type": "string"
               }
             }
           },
           "__example__": [
             {
               "id": "0",
-              "title": "0"
+              "title": "0",
+              "description": "Sem distress"
             },
             {
               "id": "10",
-              "title": "10"
+              "title": "10",
+              "description": "Extremo distress"
             }
           ]
         },
+        "rodape": {
+          "type": "string",
+          "__example__": "Decat, 2009. Tumeh, Bergerot (2025)"
+        },
+        "instrucao_oficial": {
+          "type": "string",
+          "__example__": "Indique a seguir se algum desses itens tem sido um problema para você."
+        },
         "instrucao_lista": {
           "type": "string",
-          "__example__": "Marque os itens que acontecem com você."
+          "__example__": "Marque os itens que são um problema para você (SIM)."
         },
         "categoria_1": {
           "type": "string",
-          "__example__": "Nome do grupo de problemas"
+          "__example__": "Problemas Práticos"
         },
         "itens_1": {
           "type": "array",
@@ -64,13 +77,13 @@
           "__example__": [
             {
               "id": "1",
-              "title": "Exemplo de item"
+              "title": "Item"
             }
           ]
         },
         "categoria_2": {
           "type": "string",
-          "__example__": "Nome do grupo de problemas"
+          "__example__": "Problemas Práticos"
         },
         "itens_2": {
           "type": "array",
@@ -91,13 +104,13 @@
           "__example__": [
             {
               "id": "1",
-              "title": "Exemplo de item"
+              "title": "Item"
             }
           ]
         },
         "categoria_3": {
           "type": "string",
-          "__example__": "Nome do grupo de problemas"
+          "__example__": "Problemas Práticos"
         },
         "itens_3": {
           "type": "array",
@@ -118,13 +131,13 @@
           "__example__": [
             {
               "id": "1",
-              "title": "Exemplo de item"
+              "title": "Item"
             }
           ]
         },
         "categoria_4": {
           "type": "string",
-          "__example__": "Nome do grupo de problemas"
+          "__example__": "Problemas Práticos"
         },
         "itens_4": {
           "type": "array",
@@ -145,13 +158,13 @@
           "__example__": [
             {
               "id": "1",
-              "title": "Exemplo de item"
+              "title": "Item"
             }
           ]
         },
         "categoria_5": {
           "type": "string",
-          "__example__": "Nome do grupo de problemas"
+          "__example__": "Problemas Práticos"
         },
         "itens_5": {
           "type": "array",
@@ -172,21 +185,44 @@
           "__example__": [
             {
               "id": "1",
-              "title": "Exemplo de item"
+              "title": "Item"
+            }
+          ]
+        },
+        "itens_5b": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "title": {
+                "type": "string"
+              },
+              "description": {
+                "type": "string"
+              }
+            }
+          },
+          "__example__": [
+            {
+              "id": "1",
+              "title": "Item"
             }
           ]
         },
         "pergunta_outros": {
           "type": "string",
-          "__example__": "Outros problemas"
+          "__example__": "Outros problemas:"
         }
       },
       "layout": {
         "type": "SingleColumnLayout",
         "children": [
           {
-            "type": "TextBody",
-            "text": "${data.introducao}"
+            "type": "TextSubheading",
+            "text": "${data.titulo}"
           },
           {
             "type": "TextBody",
@@ -200,6 +236,10 @@
             "data-source": "${data.opcoes_nota}"
           },
           {
+            "type": "TextCaption",
+            "text": "${data.rodape}"
+          },
+          {
             "type": "Footer",
             "label": "Continuar",
             "on-click-action": {
@@ -209,6 +249,7 @@
                 "name": "PROBLEMAS_1"
               },
               "payload": {
+                "instrucao_oficial": "${data.instrucao_oficial}",
                 "instrucao_lista": "${data.instrucao_lista}",
                 "categoria_1": "${data.categoria_1}",
                 "itens_1": "${data.itens_1}",
@@ -220,6 +261,7 @@
                 "itens_4": "${data.itens_4}",
                 "categoria_5": "${data.categoria_5}",
                 "itens_5": "${data.itens_5}",
+                "itens_5b": "${data.itens_5b}",
                 "pergunta_outros": "${data.pergunta_outros}"
               }
             }
@@ -229,15 +271,19 @@
     },
     {
       "id": "PROBLEMAS_1",
-      "title": "Termômetro de Distresse",
+      "title": "Termômetro de Distress",
       "data": {
+        "instrucao_oficial": {
+          "type": "string",
+          "__example__": "Indique a seguir se algum desses itens tem sido um problema para você."
+        },
         "instrucao_lista": {
           "type": "string",
-          "__example__": "Marque os itens que acontecem com você."
+          "__example__": "Marque os itens que são um problema para você (SIM)."
         },
         "categoria_1": {
           "type": "string",
-          "__example__": "Nome do grupo de problemas"
+          "__example__": "Problemas Práticos"
         },
         "itens_1": {
           "type": "array",
@@ -258,13 +304,13 @@
           "__example__": [
             {
               "id": "1",
-              "title": "Exemplo de item"
+              "title": "Item"
             }
           ]
         },
         "categoria_2": {
           "type": "string",
-          "__example__": "Nome do grupo de problemas"
+          "__example__": "Problemas Práticos"
         },
         "itens_2": {
           "type": "array",
@@ -285,13 +331,13 @@
           "__example__": [
             {
               "id": "1",
-              "title": "Exemplo de item"
+              "title": "Item"
             }
           ]
         },
         "categoria_3": {
           "type": "string",
-          "__example__": "Nome do grupo de problemas"
+          "__example__": "Problemas Práticos"
         },
         "itens_3": {
           "type": "array",
@@ -312,13 +358,13 @@
           "__example__": [
             {
               "id": "1",
-              "title": "Exemplo de item"
+              "title": "Item"
             }
           ]
         },
         "categoria_4": {
           "type": "string",
-          "__example__": "Nome do grupo de problemas"
+          "__example__": "Problemas Práticos"
         },
         "itens_4": {
           "type": "array",
@@ -339,13 +385,13 @@
           "__example__": [
             {
               "id": "1",
-              "title": "Exemplo de item"
+              "title": "Item"
             }
           ]
         },
         "categoria_5": {
           "type": "string",
-          "__example__": "Nome do grupo de problemas"
+          "__example__": "Problemas Práticos"
         },
         "itens_5": {
           "type": "array",
@@ -366,13 +412,36 @@
           "__example__": [
             {
               "id": "1",
-              "title": "Exemplo de item"
+              "title": "Item"
+            }
+          ]
+        },
+        "itens_5b": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "title": {
+                "type": "string"
+              },
+              "description": {
+                "type": "string"
+              }
+            }
+          },
+          "__example__": [
+            {
+              "id": "1",
+              "title": "Item"
             }
           ]
         },
         "pergunta_outros": {
           "type": "string",
-          "__example__": "Outros problemas"
+          "__example__": "Outros problemas:"
         }
       },
       "layout": {
@@ -380,7 +449,7 @@
         "children": [
           {
             "type": "TextCaption",
-            "text": "Problemas: parte 1 de 5"
+            "text": "Lista de Problemas: parte 1 de 5"
           },
           {
             "type": "TextHeading",
@@ -388,12 +457,16 @@
           },
           {
             "type": "TextBody",
+            "text": "${data.instrucao_oficial}"
+          },
+          {
+            "type": "TextCaption",
             "text": "${data.instrucao_lista}"
           },
           {
             "type": "CheckboxGroup",
             "name": "marcados_1",
-            "label": "Marque o que acontece",
+            "label": "Marque o que é problema",
             "required": false,
             "data-source": "${data.itens_1}"
           },
@@ -407,6 +480,7 @@
                 "name": "PROBLEMAS_2"
               },
               "payload": {
+                "instrucao_oficial": "${data.instrucao_oficial}",
                 "instrucao_lista": "${data.instrucao_lista}",
                 "categoria_2": "${data.categoria_2}",
                 "itens_2": "${data.itens_2}",
@@ -416,6 +490,7 @@
                 "itens_4": "${data.itens_4}",
                 "categoria_5": "${data.categoria_5}",
                 "itens_5": "${data.itens_5}",
+                "itens_5b": "${data.itens_5b}",
                 "pergunta_outros": "${data.pergunta_outros}"
               }
             }
@@ -425,15 +500,19 @@
     },
     {
       "id": "PROBLEMAS_2",
-      "title": "Termômetro de Distresse",
+      "title": "Termômetro de Distress",
       "data": {
+        "instrucao_oficial": {
+          "type": "string",
+          "__example__": "Indique a seguir se algum desses itens tem sido um problema para você."
+        },
         "instrucao_lista": {
           "type": "string",
-          "__example__": "Marque os itens que acontecem com você."
+          "__example__": "Marque os itens que são um problema para você (SIM)."
         },
         "categoria_2": {
           "type": "string",
-          "__example__": "Nome do grupo de problemas"
+          "__example__": "Problemas Práticos"
         },
         "itens_2": {
           "type": "array",
@@ -454,13 +533,13 @@
           "__example__": [
             {
               "id": "1",
-              "title": "Exemplo de item"
+              "title": "Item"
             }
           ]
         },
         "categoria_3": {
           "type": "string",
-          "__example__": "Nome do grupo de problemas"
+          "__example__": "Problemas Práticos"
         },
         "itens_3": {
           "type": "array",
@@ -481,13 +560,13 @@
           "__example__": [
             {
               "id": "1",
-              "title": "Exemplo de item"
+              "title": "Item"
             }
           ]
         },
         "categoria_4": {
           "type": "string",
-          "__example__": "Nome do grupo de problemas"
+          "__example__": "Problemas Práticos"
         },
         "itens_4": {
           "type": "array",
@@ -508,13 +587,13 @@
           "__example__": [
             {
               "id": "1",
-              "title": "Exemplo de item"
+              "title": "Item"
             }
           ]
         },
         "categoria_5": {
           "type": "string",
-          "__example__": "Nome do grupo de problemas"
+          "__example__": "Problemas Práticos"
         },
         "itens_5": {
           "type": "array",
@@ -535,13 +614,36 @@
           "__example__": [
             {
               "id": "1",
-              "title": "Exemplo de item"
+              "title": "Item"
+            }
+          ]
+        },
+        "itens_5b": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "title": {
+                "type": "string"
+              },
+              "description": {
+                "type": "string"
+              }
+            }
+          },
+          "__example__": [
+            {
+              "id": "1",
+              "title": "Item"
             }
           ]
         },
         "pergunta_outros": {
           "type": "string",
-          "__example__": "Outros problemas"
+          "__example__": "Outros problemas:"
         }
       },
       "layout": {
@@ -549,7 +651,7 @@
         "children": [
           {
             "type": "TextCaption",
-            "text": "Problemas: parte 2 de 5"
+            "text": "Lista de Problemas: parte 2 de 5"
           },
           {
             "type": "TextHeading",
@@ -557,12 +659,16 @@
           },
           {
             "type": "TextBody",
+            "text": "${data.instrucao_oficial}"
+          },
+          {
+            "type": "TextCaption",
             "text": "${data.instrucao_lista}"
           },
           {
             "type": "CheckboxGroup",
             "name": "marcados_2",
-            "label": "Marque o que acontece",
+            "label": "Marque o que é problema",
             "required": false,
             "data-source": "${data.itens_2}"
           },
@@ -576,6 +682,7 @@
                 "name": "PROBLEMAS_3"
               },
               "payload": {
+                "instrucao_oficial": "${data.instrucao_oficial}",
                 "instrucao_lista": "${data.instrucao_lista}",
                 "categoria_3": "${data.categoria_3}",
                 "itens_3": "${data.itens_3}",
@@ -583,6 +690,7 @@
                 "itens_4": "${data.itens_4}",
                 "categoria_5": "${data.categoria_5}",
                 "itens_5": "${data.itens_5}",
+                "itens_5b": "${data.itens_5b}",
                 "pergunta_outros": "${data.pergunta_outros}"
               }
             }
@@ -592,15 +700,19 @@
     },
     {
       "id": "PROBLEMAS_3",
-      "title": "Termômetro de Distresse",
+      "title": "Termômetro de Distress",
       "data": {
+        "instrucao_oficial": {
+          "type": "string",
+          "__example__": "Indique a seguir se algum desses itens tem sido um problema para você."
+        },
         "instrucao_lista": {
           "type": "string",
-          "__example__": "Marque os itens que acontecem com você."
+          "__example__": "Marque os itens que são um problema para você (SIM)."
         },
         "categoria_3": {
           "type": "string",
-          "__example__": "Nome do grupo de problemas"
+          "__example__": "Problemas Práticos"
         },
         "itens_3": {
           "type": "array",
@@ -621,13 +733,13 @@
           "__example__": [
             {
               "id": "1",
-              "title": "Exemplo de item"
+              "title": "Item"
             }
           ]
         },
         "categoria_4": {
           "type": "string",
-          "__example__": "Nome do grupo de problemas"
+          "__example__": "Problemas Práticos"
         },
         "itens_4": {
           "type": "array",
@@ -648,13 +760,13 @@
           "__example__": [
             {
               "id": "1",
-              "title": "Exemplo de item"
+              "title": "Item"
             }
           ]
         },
         "categoria_5": {
           "type": "string",
-          "__example__": "Nome do grupo de problemas"
+          "__example__": "Problemas Práticos"
         },
         "itens_5": {
           "type": "array",
@@ -675,13 +787,36 @@
           "__example__": [
             {
               "id": "1",
-              "title": "Exemplo de item"
+              "title": "Item"
+            }
+          ]
+        },
+        "itens_5b": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "title": {
+                "type": "string"
+              },
+              "description": {
+                "type": "string"
+              }
+            }
+          },
+          "__example__": [
+            {
+              "id": "1",
+              "title": "Item"
             }
           ]
         },
         "pergunta_outros": {
           "type": "string",
-          "__example__": "Outros problemas"
+          "__example__": "Outros problemas:"
         }
       },
       "layout": {
@@ -689,7 +824,7 @@
         "children": [
           {
             "type": "TextCaption",
-            "text": "Problemas: parte 3 de 5"
+            "text": "Lista de Problemas: parte 3 de 5"
           },
           {
             "type": "TextHeading",
@@ -697,12 +832,16 @@
           },
           {
             "type": "TextBody",
+            "text": "${data.instrucao_oficial}"
+          },
+          {
+            "type": "TextCaption",
             "text": "${data.instrucao_lista}"
           },
           {
             "type": "CheckboxGroup",
             "name": "marcados_3",
-            "label": "Marque o que acontece",
+            "label": "Marque o que é problema",
             "required": false,
             "data-source": "${data.itens_3}"
           },
@@ -716,11 +855,13 @@
                 "name": "PROBLEMAS_4"
               },
               "payload": {
+                "instrucao_oficial": "${data.instrucao_oficial}",
                 "instrucao_lista": "${data.instrucao_lista}",
                 "categoria_4": "${data.categoria_4}",
                 "itens_4": "${data.itens_4}",
                 "categoria_5": "${data.categoria_5}",
                 "itens_5": "${data.itens_5}",
+                "itens_5b": "${data.itens_5b}",
                 "pergunta_outros": "${data.pergunta_outros}"
               }
             }
@@ -730,15 +871,19 @@
     },
     {
       "id": "PROBLEMAS_4",
-      "title": "Termômetro de Distresse",
+      "title": "Termômetro de Distress",
       "data": {
+        "instrucao_oficial": {
+          "type": "string",
+          "__example__": "Indique a seguir se algum desses itens tem sido um problema para você."
+        },
         "instrucao_lista": {
           "type": "string",
-          "__example__": "Marque os itens que acontecem com você."
+          "__example__": "Marque os itens que são um problema para você (SIM)."
         },
         "categoria_4": {
           "type": "string",
-          "__example__": "Nome do grupo de problemas"
+          "__example__": "Problemas Práticos"
         },
         "itens_4": {
           "type": "array",
@@ -759,13 +904,13 @@
           "__example__": [
             {
               "id": "1",
-              "title": "Exemplo de item"
+              "title": "Item"
             }
           ]
         },
         "categoria_5": {
           "type": "string",
-          "__example__": "Nome do grupo de problemas"
+          "__example__": "Problemas Práticos"
         },
         "itens_5": {
           "type": "array",
@@ -786,13 +931,36 @@
           "__example__": [
             {
               "id": "1",
-              "title": "Exemplo de item"
+              "title": "Item"
+            }
+          ]
+        },
+        "itens_5b": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "title": {
+                "type": "string"
+              },
+              "description": {
+                "type": "string"
+              }
+            }
+          },
+          "__example__": [
+            {
+              "id": "1",
+              "title": "Item"
             }
           ]
         },
         "pergunta_outros": {
           "type": "string",
-          "__example__": "Outros problemas"
+          "__example__": "Outros problemas:"
         }
       },
       "layout": {
@@ -800,7 +968,7 @@
         "children": [
           {
             "type": "TextCaption",
-            "text": "Problemas: parte 4 de 5"
+            "text": "Lista de Problemas: parte 4 de 5"
           },
           {
             "type": "TextHeading",
@@ -808,12 +976,16 @@
           },
           {
             "type": "TextBody",
+            "text": "${data.instrucao_oficial}"
+          },
+          {
+            "type": "TextCaption",
             "text": "${data.instrucao_lista}"
           },
           {
             "type": "CheckboxGroup",
             "name": "marcados_4",
-            "label": "Marque o que acontece",
+            "label": "Marque o que é problema",
             "required": false,
             "data-source": "${data.itens_4}"
           },
@@ -827,9 +999,11 @@
                 "name": "PROBLEMAS_5"
               },
               "payload": {
+                "instrucao_oficial": "${data.instrucao_oficial}",
                 "instrucao_lista": "${data.instrucao_lista}",
                 "categoria_5": "${data.categoria_5}",
                 "itens_5": "${data.itens_5}",
+                "itens_5b": "${data.itens_5b}",
                 "pergunta_outros": "${data.pergunta_outros}"
               }
             }
@@ -839,15 +1013,19 @@
     },
     {
       "id": "PROBLEMAS_5",
-      "title": "Termômetro de Distresse",
+      "title": "Termômetro de Distress",
       "data": {
+        "instrucao_oficial": {
+          "type": "string",
+          "__example__": "Indique a seguir se algum desses itens tem sido um problema para você."
+        },
         "instrucao_lista": {
           "type": "string",
-          "__example__": "Marque os itens que acontecem com você."
+          "__example__": "Marque os itens que são um problema para você (SIM)."
         },
         "categoria_5": {
           "type": "string",
-          "__example__": "Nome do grupo de problemas"
+          "__example__": "Problemas Práticos"
         },
         "itens_5": {
           "type": "array",
@@ -868,13 +1046,36 @@
           "__example__": [
             {
               "id": "1",
-              "title": "Exemplo de item"
+              "title": "Item"
+            }
+          ]
+        },
+        "itens_5b": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "title": {
+                "type": "string"
+              },
+              "description": {
+                "type": "string"
+              }
+            }
+          },
+          "__example__": [
+            {
+              "id": "1",
+              "title": "Item"
             }
           ]
         },
         "pergunta_outros": {
           "type": "string",
-          "__example__": "Outros problemas"
+          "__example__": "Outros problemas:"
         }
       },
       "layout": {
@@ -882,7 +1083,7 @@
         "children": [
           {
             "type": "TextCaption",
-            "text": "Problemas: parte 5 de 5"
+            "text": "Lista de Problemas: parte 5 de 5"
           },
           {
             "type": "TextHeading",
@@ -890,14 +1091,25 @@
           },
           {
             "type": "TextBody",
+            "text": "${data.instrucao_oficial}"
+          },
+          {
+            "type": "TextCaption",
             "text": "${data.instrucao_lista}"
           },
           {
             "type": "CheckboxGroup",
             "name": "marcados_5",
-            "label": "Marque o que acontece",
+            "label": "Marque o que é problema",
             "required": false,
             "data-source": "${data.itens_5}"
+          },
+          {
+            "type": "CheckboxGroup",
+            "name": "marcados_5b",
+            "label": "Mais itens",
+            "required": false,
+            "data-source": "${data.itens_5b}"
           },
           {
             "type": "Footer",
@@ -918,13 +1130,13 @@
     },
     {
       "id": "OUTROS",
-      "title": "Termômetro de Distresse",
+      "title": "Termômetro de Distress",
       "terminal": true,
       "success": true,
       "data": {
         "pergunta_outros": {
           "type": "string",
-          "__example__": "Outros problemas"
+          "__example__": "Outros problemas:"
         }
       },
       "layout": {
@@ -939,7 +1151,7 @@
             "name": "outros",
             "label": "Outros problemas",
             "required": false,
-            "helper-text": "Opcional. Escreva com as suas palavras."
+            "helper-text": "Opcional."
           },
           {
             "type": "Footer",
@@ -953,6 +1165,7 @@
                 "marcados_3": "${screen.PROBLEMAS_3.form.marcados_3}",
                 "marcados_4": "${screen.PROBLEMAS_4.form.marcados_4}",
                 "marcados_5": "${screen.PROBLEMAS_5.form.marcados_5}",
+                "marcados_5b": "${screen.PROBLEMAS_5.form.marcados_5b}",
                 "outros": "${form.outros}"
               }
             }

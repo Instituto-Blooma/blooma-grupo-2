@@ -89,7 +89,7 @@ const DESCRICAO: Record<Filtro, string> = {
   espera:
     'Casos abertos por tempo de espera: quem fez o check-in há mais tempo fica em cima, os mais recentes embaixo.',
   formulario:
-    'Pacientes que receberam o formulário do Termômetro de Distresse e não terminaram em 24 horas. Elas ainda não têm caso aberto: dá para escrever para elas pela ficha.',
+    'Pacientes que receberam o formulário do Termômetro de Distress e não terminaram em 24 horas. Elas ainda não têm caso aberto: dá para escrever para elas pela ficha.',
   risco: 'Casos abertos com sinal de risco, do mais urgente para o menos urgente.',
   nao_entendeu: 'Casos abertos em que o robô não entendeu as respostas.',
 };

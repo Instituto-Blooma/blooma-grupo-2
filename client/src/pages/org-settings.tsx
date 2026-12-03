@@ -377,7 +377,7 @@ function Configuracoes({ hospital }: { hospital: Hospital }) {
           ) : dados.protocolo ? (
             <>
               <Linha nome="Protocolo">{dados.protocolo.nome}</Linha>
-              <Linha nome="Termômetro de Distresse">{dados.protocolo.etapasDt} etapas</Linha>
+              <Linha nome="Termômetro de Distress">{dados.protocolo.etapasDt} etapas</Linha>
               <Linha nome="GAD-7">{dados.protocolo.perguntasGad7} perguntas</Linha>
               <Linha nome="PHQ-9">{dados.protocolo.perguntasPhq9} perguntas</Linha>
               {dados.protocolo.textoOficialPendente ? (
@@ -824,7 +824,7 @@ function TermometroPorFormulario({
         ? 'por mensagens, porque o protocolo publicado não cabe nas telas do formulário.'
         : 'por formulário: uma tela para a nota, uma para cada grupo de problemas e uma para "Outros problemas".';
   return (
-    <Bloco titulo="Termômetro de Distresse no WhatsApp">
+    <Bloco titulo="Termômetro de Distress no WhatsApp">
       <p>
         <span className="font-medium">Como vai agora:</span> {comoVai}
       </p>
@@ -991,7 +991,7 @@ function NotasDeCorte({
         <div className="space-y-2">
           <p className="font-semibold">Notas de corte</p>
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <span>Termômetro de Distresse (manual)</span>
+            <span>Termômetro de Distress (manual)</span>
             {numero(cortes.dt, (dt) => setCortes({ ...cortes, dt }), 10, 'Corte da DT')}
           </div>
           <div className="flex flex-wrap items-center justify-between gap-2">
@@ -1067,7 +1067,7 @@ function NotasDeCorte({
           {caixa(
             somenteAcima,
             setSomenteAcima,
-            'GAD-7 e PHQ-9 só para quem tiver a DT acima do corte'
+            'PHQ-9 e GAD-7 só para quem tiver a DT no corte ou acima'
           )}
           {somenteAcima ? (
             <p className="rounded-md bg-pessego px-3 py-2 text-laranja-escuro">

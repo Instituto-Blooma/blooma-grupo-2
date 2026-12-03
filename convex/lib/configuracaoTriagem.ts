@@ -97,7 +97,7 @@ export type ConfiguracaoTriagem = {
   mensagemRoboNaoEntendeu: string;
   cortes: Cortes;
   regra: Regra;
-  /** GAD-7 and PHQ-9 only when the DT is at or above its cut-off (decided 27/11). */
+  /** PHQ-9 and GAD-7 only when the DT is at or above its cut-off (7); the whole DT is for everyone. */
   gadPhqSomenteAcimaDoCorteDT: boolean;
   /** Weekly re-check (Mondays 9h). OFF: the MVP is the entry triage only (decided 26/11). */
   checkinSemanalAtivo: boolean;
@@ -115,8 +115,8 @@ export const CONFIGURACAO_PADRAO: ConfiguracaoTriagem = {
   explicacaoListaProblemas: EXPLICACAO_LISTA_PROBLEMAS_PADRAO,
   mensagemLivre: MENSAGEM_LIVRE_PADRAO,
   mensagemRoboNaoEntendeu: MENSAGEM_ROBO_NAO_ENTENDEU_PADRAO,
-  // DT: cut-off 4 from the manual. GAD-7 and PHQ-9: 10 (moderate band), to be confirmed.
-  cortes: { dt: 4, gad7: 10, phq9: 10, gad7Confirmado: false, phq9Confirmado: false },
+  // DT: cut-off 7 (A.C.Camargo). GAD-7 and PHQ-9: 10 (moderate band), to be confirmed.
+  cortes: { dt: 7, gad7: 10, phq9: 10, gad7Confirmado: false, phq9Confirmado: false },
   regra: {
     provisoria: true,
     altaGad7AoMenos: 15,
