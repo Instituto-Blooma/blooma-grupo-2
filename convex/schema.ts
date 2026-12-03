@@ -361,6 +361,8 @@ const schema = defineSchema({
         ),
         /** 24 h passed without an answer: she shows in the queue filter (no alert). */
         avisoEquipeEm: v.optional(v.number()),
+        /** Which part is out: the thermometer (default) or the problem list. */
+        parte: v.optional(v.union(v.literal('nota'), v.literal('lista'))),
       })
     ),
     // OLD example-scale check-ins.

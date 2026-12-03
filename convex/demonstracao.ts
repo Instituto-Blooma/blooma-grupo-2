@@ -22,13 +22,17 @@ import {
   calcularResultados,
   definirPrioridadeTriagem,
   lerNumero,
-  PROTOCOLO_RASCUNHO,
   type Resposta,
 } from './lib/protocolo';
 import { normalizarTexto } from './lib/texto';
 import { tenantsClient } from './lib/tenantsClient';
 import { MENSAGEM_CRISE, termoAtual } from './pacientes';
-import { colocarNaFila, mensagemFinalDoCheckin, textoDaEtapa, ultimoProtocolo } from './triagem';
+import {
+  colocarNaFila,
+  mensagemFinalDoCheckin,
+  obterProtocoloAtual,
+  textoDaEtapa,
+} from './triagem';
 
 /** First-setup hospital (convex/testing/e2e.ts); older local setups still have "acme-corp". */
 const SLUGS_PADRAO = ['ac-camargo', 'acme-corp'];
@@ -99,7 +103,7 @@ const PACIENTES: PacienteFicticia[] = [
     criadaHaDias: 22,
     triagem: {
       diasAtras: 2,
-      dt: '6',
+      dt: '8',
       problemas: [[1], [], [1], [], [1]],
       outros: null,
       gad7: [1, 1, 1, 1, 1, 1, 1],
@@ -113,7 +117,7 @@ const PACIENTES: PacienteFicticia[] = [
     criadaHaDias: 12,
     triagem: {
       diasAtras: 2,
-      dt: '5',
+      dt: '7',
       problemas: [[1], [], [], [], [1]],
       outros: null,
       gad7: [1, 1, 1, 1, 1, 1, 1],
@@ -160,7 +164,7 @@ const PACIENTES: PacienteFicticia[] = [
     // Wrote CARTILHA in the middle of the triage: got the PDF again and the same question.
     triagem: {
       diasAtras: 3,
-      dt: '5',
+      dt: '9',
       problemas: [[1], [], [1], [], []],
       outros: null,
       gad7: [1, 1, 1, 0, 1, 1, 0],
@@ -259,14 +263,7 @@ async function prepararConfiguracao(ctx: MutationCtx, organizationId: string, ag
     }
   }
 
-  let protocolo = await ultimoProtocolo(ctx);
-  if (!protocolo) {
-    const id = await ctx.db.insert('protocolosTriagem', {
-      ...PROTOCOLO_RASCUNHO,
-      publicadoEm: agora - 60 * DIA,
-    });
-    protocolo = await ctx.db.get('protocolosTriagem', id);
-  }
+  const protocolo = await obterProtocoloAtual(ctx);
   if (!termo || !protocolo) throw new Error('Failed to prepare demo configuration');
   return { termo, protocolo };
 }
@@ -420,7 +417,8 @@ async function criarTriagem(
   const contagem = { gad7: 0, phq9: 0 };
 
   for (const [indice, etapa] of protocolo.etapas.entries()) {
-    if (etapa.escala !== 'dt' && !aplicarGadPhq) break;
+    // Below the cut-off it stops at the thermometer (no problem list, PHQ-9 or GAD-7).
+    if (indice > 0 && !aplicarGadPhq) break;
     const introducao =
       indice === 0
         ? `Obrigado, ${dados.apelido}! Agora vou fazer algumas perguntas para a equipe de psicologia entender como você está.`

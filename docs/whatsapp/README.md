@@ -63,13 +63,13 @@ Boas-vindas da primeira conversa, mensagem final da triagem, explicação da lis
 Regras em [`convex/triagem.ts`](../../convex/triagem.ts), [`convex/lib/protocolo.ts`](../../convex/lib/protocolo.ts) e [`convex/lib/configuracaoTriagem.ts`](../../convex/lib/configuracaoTriagem.ts):
 
 1. **Cadastro** (logo depois do aceite), numa pergunta só: "Para começar, escreva seu nome completo e, se souber, o número do seu prontuário." O robô separa o nome do número (o apelido passa a ser o primeiro nome; sem número, o prontuário fica vazio). Resposta sem letras: ele pede de novo. A equipe pode corrigir no site.
-2. **Termômetro de Distresse (DT) por formulário** (WhatsApp Flow): uma mensagem com o botão _Responder_ abre o formulário, com uma tela para a nota de 0 a 10, uma tela por grupo de problemas (práticos, familiares, emocionais, espiritual/religioso, físicos), com caixas para marcar vários itens, e uma tela final com "Outros problemas" (opcional). As respostas chegam quando ela toca em _Enviar_. Veja [Formulário do Termômetro](#formulário-do-termômetro-whatsapp-flow).
+2. **Termômetro de Distress (DT) por formulário** (WhatsApp Flow), em duas partes. Primeiro, uma mensagem com o botão _Responder_ abre a tela da nota de 0 a 10 (textos oficiais do formulário "DT - Termômetro de Distress e Lista de Problemas" do A.C.Camargo). Só com nota **7 ou mais** (o corte), vem a segunda parte: a Lista de Problemas, com uma tela por grupo (Práticos, Familiares, Emocionais, Envolvimento espiritual/ religioso, Físicos), caixas para marcar SIM (sem marca = NÃO) e a tela final "Outros problemas:" (opcional). Veja [Formulário do Termômetro](#formulário-do-termômetro-whatsapp-flow).
 3. **Reserva por mensagens** (como antes): se o formulário estiver desligado em Configurações, se ainda não existir na conta da Meta, ou se ela escrever TEXTO (ou digitar a nota) em vez de abrir o formulário, o termômetro vai por mensagens: ela escreve o número de 0 a 10; em cada grupo, escreve os números dos itens ("1, 3") ou "nenhum", e o robô confirma com "Certo" / "Corrigir"; depois vem "Outros problemas".
-4. **GAD-7 e PHQ-9**: só quando o termômetro fica no corte ou acima (configurável). Cada pergunta tem 4 opções (Nenhuma vez = 0, Vários dias = 1, Mais da metade dos dias = 2, Quase todos os dias = 3); ela toca ou digita.
-5. **Pergunta 9 do PHQ-9** acima de "Nenhuma vez": o caso fica urgente e a equipe é avisada assim que o PHQ-9 termina; ela recebe o CVV (188) e o SAMU (192).
+4. **PHQ-9 e depois GAD-7** (textos oficiais das versões brasileiras): só quando o termômetro fica no corte ou acima (configurável). Cada pergunta tem 4 opções (Nenhuma vez = 0, Vários dias = 1, Mais da metade dos dias = 2, Quase todos os dias = 3; os pontos não aparecem para a paciente); ela toca ou digita.
+5. **Pergunta 9 do PHQ-9** acima de "Nenhuma vez": o caso fica urgente e a equipe é avisada assim que o PHQ-9 termina; ela recebe o CVV (188) e o SAMU (192) na mensagem seguinte, antes do GAD-7.
 6. **Palavra de risco escrita**: o robô manda o CVV e o SAMU na hora, a triagem em andamento para e o caso fica urgente.
 7. **Robô não entendeu** (3 respostas que não dá para ler, seguidas): a triagem para e o caso vai para a fila com o alerta cinza "Robô não entendeu". Ela recebe a mensagem automática que encaminha para o canal de atendimento do hospital (editável em Configurações, com "[canal de atendimento do hospital]" até o canal ser definido), com o CVV, o SAMU e o lembrete de que pode escrever CARTILHA.
-8. **Notas de corte e prioridade** ficam em Configurações (DT 4; GAD-7 e PHQ-9 10, a confirmar com as psicólogas; regra provisória). Nenhuma IA decide nada.
+8. **Notas de corte e prioridade** ficam em Configurações (DT 7; GAD-7 e PHQ-9 10, a confirmar com as psicólogas; regra provisória). Nenhuma IA decide nada.
 9. **Reavaliação semanal**: o código existe ([`convex/crons.ts`](../../convex/crons.ts)), mas está **desligada** por configuração (`checkinSemanalAtivo`). O MVP é só a triagem de entrada.
 
 Triagem com prioridade urgente, alta ou moderada abre um caso na fila (ou atualiza o caso aberto). Prioridade **baixa** não abre caso: a equipe recebe um aviso e as respostas ficam na ficha. Num caso aberto, a prioridade só sobe: quem fecha o caso é a equipe.
@@ -150,7 +150,7 @@ O arquivo do formulário é [`flow-termometro.json`](./flow-termometro.json). É
 - Se ela não terminar o formulário em **24 horas**, ela aparece no filtro da Fila **Formulário sem resposta há mais de 24 h** (sem alerta e sem abrir caso). O formulário continua aberto: se ela terminar depois, sai do filtro e a triagem segue.
 - Se ela escrever outra coisa enquanto o formulário está aberto, o robô lembra de tocar em _Responder_ ou escrever TEXTO. Se digitar a nota (de 0 a 10), a triagem segue por mensagens a partir dali.
 - O que ela escreve em "Outros problemas" passa pela checagem de palavras de risco, como uma mensagem.
-- Em Configurações, o bloco **Termômetro de Distresse no WhatsApp** liga e desliga o formulário e mostra como o termômetro está indo agora.
+- Em Configurações, o bloco **Termômetro de Distress no WhatsApp** liga e desliga o formulário e mostra como o termômetro está indo agora.
 
 ### Passo a passo para criar o formulário na Meta (adulto da Blooma)
 
@@ -158,7 +158,7 @@ Precisa de acesso de administrador à conta do WhatsApp Business da Meta. Nada d
 
 1. Entre no [Gerenciador do WhatsApp](https://business.facebook.com/wa/manage/flows/) com a conta da Blooma e abra **Flows** (Fluxos) → **Criar Flow**.
 2. Dê o nome `termometro_distresse`, escolha a categoria **Pesquisa** (Survey) e o modelo **Nenhum** (sem endpoint, sem servidor).
-3. No editor, apague o JSON de exemplo e cole todo o conteúdo de [`flow-termometro.json`](./flow-termometro.json). Confira a prévia: devem aparecer 7 telas (Nota, 5 de problemas e Outros problemas) com os textos de exemplo. Se o editor reclamar da versão (`"version": "7.0"`), troque pela versão mais nova que ele oferecer e avise o grupo.
+3. No editor, apague o JSON de exemplo e cole todo o conteúdo de [`flow-termometro.json`](./flow-termometro.json). Confira a prévia: devem aparecer 7 telas (Nota, que termina a primeira parte; as 5 da Lista de Problemas; e Outros problemas) com os textos de exemplo. Se o editor reclamar da versão (`"version": "7.0"`), troque pela versão mais nova que ele oferecer e avise o grupo.
 4. Clique em **Salvar**. Para testar antes de publicar, use a prévia do editor ou envie para o seu número com o Flow em rascunho (veja o passo 6, com `WHATSAPP_FLOW_TD_MODO=draft`).
 5. Clique em **Publicar**. Depois de publicado, o Flow não pode mais ser editado (para mudar, é preciso criar outro). Copie o **ID do Flow** (um número, mostrado na lista de Flows).
 6. Coloque o ID numa variável de ambiente do Convex (no terminal, na pasta do projeto, ou no painel do Convex em _Settings → Environment Variables_):
@@ -218,10 +218,11 @@ pnpm run whatsapp:simular 01-texto-oi --telefone 5511900000001 --texto "Maria da
 No modo simulado, o formulário do Termômetro aparece nos logs (`[canal:simulado] enviaria {..."type":"flow"...}`). Para simular a paciente terminando o formulário:
 
 ```bash
-pnpm run whatsapp:formulario -- --telefone 5511900000001 --nota 7 --grupo1 1 --grupo3 1 --outros "dor nas costas"
+pnpm run whatsapp:formulario -- --telefone 5511900000001 --nota 8
+pnpm run whatsapp:formulario -- --telefone 5511900000001 --grupo1 1 --grupo3 1 --outros "dor nas costas"
 ```
 
-`--nota` é a nota de 0 a 10; `--grupo1` a `--grupo5` são os números dos itens marcados em cada grupo; `--outros` é opcional. O script manda ao webhook a mesma mensagem (`nfm_reply`) que a Meta manda.
+O primeiro comando responde a primeira parte (`--nota`, de 0 a 10); o segundo, a Lista de Problemas, que só chega com nota 7 ou mais: `--grupo1` a `--grupo5` são os números dos itens marcados em cada grupo; `--outros` é opcional. O script manda ao webhook a mesma mensagem (`nfm_reply`) que a Meta manda.
 
 ## Quando a conta da Meta existir
 

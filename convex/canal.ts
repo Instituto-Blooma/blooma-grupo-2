@@ -1057,7 +1057,7 @@ function textoParaHistorico(mensagem: MensagemSaida): string {
     case 'cartilha':
       return `[Documento] Cartilha da paciente (${mensagem.nomeArquivo})`;
     case 'formulario':
-      return `${mensagem.texto}\n[Formulário do Termômetro de Distresse: botão "${mensagem.textoBotao}"]`;
+      return `${mensagem.texto}\n[Formulário do Termômetro de Distress: botão "${mensagem.textoBotao}"]`;
     case 'midia': {
       const rotulo = mensagem.midia === 'documento' ? 'Documento' : 'Vídeo';
       const detalhe = mensagem.legenda ?? mensagem.nomeArquivo ?? mensagem.url;

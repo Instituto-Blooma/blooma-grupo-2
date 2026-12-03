@@ -43,19 +43,23 @@ import {
   lerNumero,
   lerTextoAberto,
   NOME_DA_ESCALA,
-  PROTOCOLO_RASCUNHO,
+  PROTOCOLO_OFICIAL,
   validarProtocolo,
   type ConteudoProtocolo,
   type Resposta,
 } from './lib/protocolo';
 import {
-  dadosDoFormulario,
+  dadosDaLista,
+  dadosDaNota,
   LEMBRETE_FORMULARIO,
-  PRIMEIRA_TELA,
-  respostasDoFormulario,
+  respostaDaNota,
+  respostasDaLista,
   resumoParaSimulador,
+  TELA_LISTA,
+  TELA_NOTA,
   TEXTO_BOTAO_FORMULARIO,
-  textoDaMensagemDoFormulario,
+  TEXTO_MENSAGEM_DA_LISTA,
+  textoDaMensagemDaNota,
   tokenDoFormulario,
 } from './lib/formularioTermometro';
 import { normalizarTexto } from './lib/texto';
@@ -199,16 +203,15 @@ async function guardarFormularioSemAvancar(
   if (
     checkin?.situacao !== 'em_andamento' ||
     checkin.formularioTd?.situacao !== 'aguardando' ||
-    formulario.token !== tokenDoFormulario(checkin._id) ||
+    formulario.token !== tokenDoFormulario(checkin._id, 'lista') ||
     !checkin.protocoloId
   ) {
     return;
   }
   const protocolo = await ctx.db.get('protocolosTriagem', checkin.protocoloId);
-  const respostas = protocolo
-    ? respostasDoFormulario(protocolo, formulario.campos, Date.now())
-    : null;
-  if (!respostas) return;
+  const daLista = protocolo ? respostasDaLista(protocolo, formulario.campos, Date.now()) : null;
+  if (!daLista) return;
+  const respostas = [...checkin.respostas, ...daLista];
   await ctx.db.patch('checkins', checkin._id, {
     respostas,
     proximaPergunta: respostas.length,
@@ -328,19 +331,25 @@ export function separarNomeEProntuario(
 // Entry triage
 // ---------------------------------------------------------------------------
 
-/** The protocol for new triages. With none published yet, the draft (texts pending) is used. */
-async function obterProtocoloAtual(ctx: MutationCtx) {
+/**
+ * The protocol for new triages: the latest published. With none, or with only the old draft
+ * (texts pending), the official protocol is published first.
+ */
+export async function obterProtocoloAtual(ctx: MutationCtx) {
   const atual = await ultimoProtocolo(ctx);
-  if (atual) return atual;
-  console.warn(
-    '[triagem] nenhum protocolo publicado: usando o rascunho (textos oficiais pendentes)'
-  );
+  if (atual && !atual.textoOficialPendente) return atual;
+  const oficial = await ctx.db
+    .query('protocolosTriagem')
+    .withIndex('by_versao', (q) => q.eq('versao', PROTOCOLO_OFICIAL.versao))
+    .unique();
+  if (oficial) return oficial;
+  console.log('[triagem] publicando o protocolo com os textos oficiais');
   const id = await ctx.db.insert('protocolosTriagem', {
-    ...PROTOCOLO_RASCUNHO,
+    ...PROTOCOLO_OFICIAL,
     publicadoEm: Date.now(),
   });
   const criado = await ctx.db.get('protocolosTriagem', id);
-  if (!criado) throw new Error('Failed to create draft protocol');
+  if (!criado) throw new Error('Failed to publish the official protocol');
   return criado;
 }
 
@@ -361,8 +370,8 @@ async function iniciarTriagem(
   const configuracao = await configuracaoDoHospital(ctx, paciente.organizationId);
   const agora = Date.now();
   // The thermometer goes as a form (WhatsApp Flow) when it is on and possible; else by messages.
-  const dadosFormulario =
-    configuracao.tdPorFormulario && formularioTdDisponivel() ? dadosDoFormulario(protocolo) : null;
+  const dadosNota =
+    configuracao.tdPorFormulario && formularioTdDisponivel() ? dadosDaNota(protocolo) : null;
   const checkinId = await ctx.db.insert('checkins', {
     pacienteId,
     organizationId: paciente.organizationId,
@@ -377,29 +386,46 @@ async function iniciarTriagem(
     pontuacao: 0,
     teveRisco: false,
     iniciadoEm: agora,
-    ...(dadosFormulario
-      ? { formularioTd: { enviadoEm: agora, situacao: 'aguardando' as const } }
-      : {}),
   });
   await ctx.db.patch('pacientes', pacienteId, { checkinAtualId: checkinId });
-  if (dadosFormulario) {
-    await ctx.runMutation(internal.canal.enviarFormulario, {
-      telefone: paciente.telefone,
-      formulario: 'termometro',
-      texto: textoDaMensagemDoFormulario(saudacao),
-      textoBotao: TEXTO_BOTAO_FORMULARIO,
-      token: tokenDoFormulario(checkinId),
-      primeiraTela: PRIMEIRA_TELA,
-      dados: dadosFormulario,
-    });
-    // Not finished in 24 h: the team is told on the site (as when the bot did not understand).
-    await ctx.scheduler.runAfter(PRAZO_FORMULARIO_MS, internal.triagem.verificarFormularioTd, {
-      checkinId,
+  if (dadosNota) {
+    await enviarFormularioTd(ctx, paciente.telefone, checkinId, 'nota', {
+      texto: textoDaMensagemDaNota(saudacao),
+      tela: TELA_NOTA,
+      dados: dadosNota,
     });
     return;
   }
   const introducao = `${saudacao} Agora vou fazer algumas perguntas para a equipe de psicologia entender como você está.`;
   await enviarEtapa(ctx, paciente.telefone, protocolo, 0, configuracao, introducao);
+}
+
+/** Sends one part of the thermometer form and checks again in 24 h. */
+async function enviarFormularioTd(
+  ctx: MutationCtx,
+  telefone: string,
+  checkinId: Id<'checkins'>,
+  parte: 'nota' | 'lista',
+  mensagem: { texto: string; tela: string; dados: NonNullable<ReturnType<typeof dadosDaNota>> }
+) {
+  const enviadoEm = Date.now();
+  await ctx.db.patch('checkins', checkinId, {
+    formularioTd: { enviadoEm, situacao: 'aguardando', parte },
+    tentativasInvalidas: 0,
+  });
+  await ctx.runMutation(internal.canal.enviarFormulario, {
+    telefone,
+    formulario: 'termometro',
+    texto: mensagem.texto,
+    textoBotao: TEXTO_BOTAO_FORMULARIO,
+    token: tokenDoFormulario(checkinId, parte),
+    primeiraTela: mensagem.tela,
+    dados: mensagem.dados,
+  });
+  await ctx.scheduler.runAfter(PRAZO_FORMULARIO_MS, internal.triagem.verificarFormularioTd, {
+    checkinId,
+    enviadoEm,
+  });
 }
 
 /**
@@ -408,7 +434,7 @@ async function iniciarTriagem(
  * the triage goes on.
  */
 export const verificarFormularioTd = internalMutation({
-  args: { checkinId: v.id('checkins') },
+  args: { checkinId: v.id('checkins'), enviadoEm: v.optional(v.number()) },
   returns: v.null(),
   handler: async (ctx, args) => {
     const checkin = await ctx.db.get('checkins', args.checkinId);
@@ -417,7 +443,9 @@ export const verificarFormularioTd = internalMutation({
       !checkin ||
       checkin.situacao !== 'em_andamento' ||
       formulario?.situacao !== 'aguardando' ||
-      formulario.avisoEquipeEm
+      formulario.avisoEquipeEm ||
+      // A later part of the form was sent since: its own check comes 24 h after it.
+      (args.enviadoEm !== undefined && args.enviadoEm !== formulario.enviadoEm)
     ) {
       return null;
     }
@@ -453,19 +481,27 @@ async function tratarEnquantoFormularioAberto(
     await tirarDoFiltroDoFormulario(ctx, paciente);
   };
 
+  const parte = formulario.parte ?? 'nota';
   if (mensagem.formulario) {
-    if (mensagem.formulario.token !== tokenDoFormulario(checkin._id)) {
-      console.warn('[triagem] formulário de outra triagem: ignorado');
+    if (mensagem.formulario.token !== tokenDoFormulario(checkin._id, parte)) {
+      console.warn('[triagem] formulário de outra parte ou de outra triagem: ignorado');
       return false;
     }
-    const respostas = respostasDoFormulario(protocolo, mensagem.formulario.campos, Date.now());
+    const agora = Date.now();
+    const respostas =
+      parte === 'nota'
+        ? (() => {
+            const nota = respostaDaNota(protocolo, mensagem.formulario.campos, agora);
+            return nota ? [nota] : null;
+          })()
+        : respostasDaLista(protocolo, mensagem.formulario.campos, agora);
     if (!respostas) {
       await trocarPorTexto();
       await enviarEtapa(
         ctx,
         paciente.telefone,
         protocolo,
-        0,
+        checkin.proximaPergunta,
         configuracao,
         'Não consegui ler as respostas do formulário. Vamos continuar por mensagens.'
       );
@@ -475,12 +511,19 @@ async function tratarEnquantoFormularioAberto(
       formularioTd: { ...formulario, situacao: 'respondido' },
     });
     await tirarDoFiltroDoFormulario(ctx, paciente);
-    // Same path as the typed answers: the last DT answer decides what comes next (cut-off).
+    // Same path as the typed answers: the last answer decides what comes next (cut-off).
     const ultima = respostas[respostas.length - 1];
+    const antes = respostas.slice(0, -1);
+    const atualizado = await ctx.db.get('checkins', checkin._id);
+    if (!atualizado) return false;
     await avancar(
       ctx,
       paciente,
-      { ...checkin, respostas: respostas.slice(0, -1), proximaPergunta: respostas.length - 1 },
+      {
+        ...atualizado,
+        respostas: [...atualizado.respostas, ...antes],
+        proximaPergunta: atualizado.proximaPergunta + antes.length,
+      },
       protocolo,
       configuracao,
       ultima
@@ -494,7 +537,7 @@ async function tratarEnquantoFormularioAberto(
       ctx,
       paciente.telefone,
       protocolo,
-      0,
+      checkin.proximaPergunta,
       configuracao,
       'Tudo bem, vamos por mensagens.'
     );
@@ -502,6 +545,7 @@ async function tratarEnquantoFormularioAberto(
   }
   const primeira = protocolo.etapas[0];
   if (
+    parte === 'nota' &&
     primeira?.tipo === 'numero' &&
     lerNumero(mensagem.texto, primeira.minimo, primeira.maximo) !== null
   ) {
@@ -525,7 +569,10 @@ async function tratarEnquantoFormularioAberto(
  * carries the explanation of how to answer the list.
  */
 export function textoDaEtapa(
-  protocolo: Pick<ConteudoProtocolo, 'etapas' | 'introducoes'>,
+  protocolo: Pick<
+    ConteudoProtocolo,
+    'etapas' | 'introducoes' | 'introducaoListaProblemas' | 'fontes'
+  >,
   indice: number,
   configuracao: Pick<ConfiguracaoTriagem, 'explicacaoListaProblemas'>,
   prefixo?: string,
@@ -539,16 +586,20 @@ export function textoDaEtapa(
     partes.push(protocolo.introducoes[etapa.escala], '');
   }
   if (!repetindo && etapa.tipo === 'problemas' && anterior?.tipo !== 'problemas') {
+    if (protocolo.introducaoListaProblemas) partes.push(protocolo.introducaoListaProblemas, '');
     partes.push(configuracao.explicacaoListaProblemas, '');
   }
   switch (etapa.tipo) {
-    case 'numero':
-      partes.push(
-        etapa.texto,
-        '',
-        `Responda com um número inteiro de ${etapa.minimo} a ${etapa.maximo}.`
-      );
+    case 'numero': {
+      const rotulos = (etapa.rotulos ?? []).toSorted((a, b) => b.valor - a.valor);
+      partes.push(etapa.texto, '');
+      if (rotulos.length > 0) {
+        partes.push(...rotulos.map((rotulo) => `${rotulo.valor} = ${rotulo.texto}`), '');
+      }
+      partes.push(`Responda com um número inteiro de ${etapa.minimo} a ${etapa.maximo}.`);
+      if (!repetindo && protocolo.fontes?.dt) partes.push('', `_${protocolo.fontes.dt}_`);
       break;
+    }
     case 'problemas':
       partes.push(
         `*${etapa.categoria}*`,
@@ -808,15 +859,11 @@ async function avancar(
 ) {
   const respostas = [...checkin.respostas, resposta];
   const proxima = checkin.proximaPergunta + 1;
-  // End of the DT: GAD-7 and PHQ-9 only for DT at or above the cut-off (when so configured).
+  // Right after the thermometer: the problem list, PHQ-9 and GAD-7 only for a thermometer at or
+  // above the cut-off (when so configured).
   const etapaAtual = protocolo.etapas[checkin.proximaPergunta];
   const proximaEtapa = protocolo.etapas[proxima];
-  if (
-    configuracao.gadPhqSomenteAcimaDoCorteDT &&
-    etapaAtual?.escala === 'dt' &&
-    proximaEtapa &&
-    proximaEtapa.escala !== 'dt'
-  ) {
+  if (configuracao.gadPhqSomenteAcimaDoCorteDT && etapaAtual?.tipo === 'numero' && proximaEtapa) {
     const { dt } = calcularResultados(respostas, false);
     if (dt === undefined || dt < configuracao.cortes.dt) {
       await concluirTriagem(ctx, paciente, checkin, respostas, configuracao, true);
@@ -837,6 +884,19 @@ async function avancar(
       selecaoPendente: undefined,
       tentativasInvalidas: 0,
     });
+    // The thermometer was answered in the form: the problem list goes as its second part.
+    const dadosLista =
+      etapaAtual?.tipo === 'numero' && checkin.formularioTd?.situacao === 'respondido'
+        ? dadosDaLista(protocolo)
+        : null;
+    if (dadosLista) {
+      await enviarFormularioTd(ctx, paciente.telefone, checkin._id, 'lista', {
+        texto: TEXTO_MENSAGEM_DA_LISTA,
+        tela: TELA_LISTA,
+        dados: dadosLista,
+      });
+      return;
+    }
     await enviarEtapa(
       ctx,
       paciente.telefone,
@@ -1070,6 +1130,7 @@ export const formularioTdEmAberto = internalQuery({
     v.null(),
     v.object({
       token: v.string(),
+      parte: v.union(v.literal('nota'), v.literal('lista')),
       nota: v.object({ minimo: v.number(), maximo: v.number() }),
       itensPorCategoria: v.array(v.number()),
     })
@@ -1085,7 +1146,8 @@ export const formularioTdEmAberto = internalQuery({
     if (checkin?.formularioTd?.situacao !== 'aguardando' || !checkin.protocoloId) return null;
     const protocolo = await ctx.db.get('protocolosTriagem', checkin.protocoloId);
     const resumo = protocolo ? resumoParaSimulador(protocolo) : null;
-    return resumo ? { token: tokenDoFormulario(checkin._id), ...resumo } : null;
+    const parte = checkin.formularioTd.parte ?? 'nota';
+    return resumo ? { token: tokenDoFormulario(checkin._id, parte), parte, ...resumo } : null;
   },
 });
 

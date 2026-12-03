@@ -1,7 +1,7 @@
 /**
  * Entry triage protocol (decided with the A.C.Camargo psychologists on 26/11): Distress
- * Thermometer (DT), GAD-7 (anxiety) and PHQ-9 (depression). Stored as data in the
- * `protocolosTriagem` table, so the official texts can be pasted and replaced without code.
+ * Thermometer (DT), then, only for a thermometer at or above the cut-off, the DT problem list,
+ * PHQ-9 (depression) and GAD-7 (anxiety). Stored as data in the `protocolosTriagem` table.
  *
  * Step types:
  * - numero: the DT thermometer, a whole number from 0 to 10 typed by the patient ("5", "cinco").
@@ -10,8 +10,11 @@
  * - aberta: the DT open question "Outros problemas" ("nenhum" is fine).
  * - escolha: one GAD-7 / PHQ-9 question with a list of options (typed answers also work).
  *
- * The texts of the scales are NOT written here: PROTOCOLO_RASCUNHO only has the structure, with
- * "[TEXTO OFICIAL PENDENTE ...]" placeholders, until the official texts are published.
+ * PROTOCOLO_OFICIAL has the official texts, copied exactly from the A.C.Camargo Mental Health
+ * Department form "DT - Termômetro de Distress e Lista de Problemas" and from the PHQ-9 and GAD-7
+ * PDFs (Brazilian versions). Do not rewrite them. PROTOCOLO_RASCUNHO is the old draft, with
+ * "[TEXTO OFICIAL PENDENTE ...]" placeholders: a deployment still on it moves to the official one
+ * at the next triage (convex/triagem.ts).
  */
 import { ConvexError, v, type Infer } from 'convex/values';
 import type { Cortes, Regra } from './configuracaoTriagem';
@@ -22,7 +25,7 @@ export const escalaValidator = v.union(v.literal('dt'), v.literal('gad7'), v.lit
 export type Escala = Infer<typeof escalaValidator>;
 
 export const NOME_DA_ESCALA: Record<Escala, string> = {
-  dt: 'Termômetro de Distresse',
+  dt: 'Termômetro de Distress',
   gad7: 'GAD-7',
   phq9: 'PHQ-9',
 };
@@ -35,6 +38,8 @@ export const etapaValidator = v.union(
     texto: v.string(),
     minimo: v.number(),
     maximo: v.number(),
+    /** Labels next to some values (official form: 0 and 10). */
+    rotulos: v.optional(v.array(v.object({ valor: v.number(), texto: v.string() }))),
   }),
   v.object({
     tipo: v.literal('problemas'),
@@ -68,6 +73,16 @@ export const conteudoProtocoloValidator = v.object({
   textoOficialPendente: v.boolean(),
   /** Text sent before the first question of each scale (official instructions). */
   introducoes: v.object({ dt: v.string(), gad7: v.string(), phq9: v.string() }),
+  /** Official instruction of the DT problem list, before its first category. */
+  introducaoListaProblemas: v.optional(v.string()),
+  /** Source of each scale (DT: the footer of the official form). */
+  fontes: v.optional(
+    v.object({
+      dt: v.optional(v.string()),
+      gad7: v.optional(v.string()),
+      phq9: v.optional(v.string()),
+    })
+  ),
   etapas: v.array(etapaValidator),
 });
 export type ConteudoProtocolo = Infer<typeof conteudoProtocoloValidator>;
@@ -163,6 +178,172 @@ export const PROTOCOLO_RASCUNHO: ConteudoProtocolo = {
       opcoes: OPCOES_FREQUENCIA,
       // Question 9: thinking it would be better to be dead or of hurting herself.
       alertaDeRisco: indice === 8,
+    })),
+  ],
+};
+
+// ---------------------------------------------------------------------------
+// Official protocol: texts copied exactly from the official forms (do not rewrite)
+// ---------------------------------------------------------------------------
+
+/** Stable ID from an item text ("Plano de saúde/Financeiro" → "plano_de_saude_financeiro"). */
+function idDoTexto(texto: string) {
+  return normalizarTexto(texto).replace(/ /g, '_').slice(0, 40);
+}
+
+const LISTA_DE_PROBLEMAS: Array<{ id: string; categoria: string; itens: string[] }> = [
+  {
+    id: 'dt_praticos',
+    categoria: 'Problemas Práticos',
+    itens: [
+      'Cuidar de criança',
+      'Cuidar da casa',
+      'Plano de saúde/Financeiro',
+      'Transporte',
+      'Trabalho/Escola',
+    ],
+  },
+  {
+    id: 'dt_familiares',
+    categoria: 'Problemas Familiares',
+    itens: ['Filho (a)', 'Companheiro (a)'],
+  },
+  {
+    id: 'dt_emocionais',
+    categoria: 'Problemas Emocionais',
+    itens: [
+      'Depressão',
+      'Medos',
+      'Nervosismo',
+      'Tristeza',
+      'Preocupação',
+      'Perda do interesse em atividades usuais',
+    ],
+  },
+  {
+    id: 'dt_espiritual',
+    categoria: 'Envolvimento espiritual/ religioso',
+    itens: ['Envolvimento espiritual/ religioso'],
+  },
+  {
+    id: 'dt_fisicos',
+    categoria: 'Problemas Físicos',
+    itens: [
+      'Aparência',
+      'Tomar banho/se vestir',
+      'Respiração',
+      'Mudanças ao urinar',
+      'Constipação',
+      'Diarreia',
+      'Alimentação',
+      'Fadiga',
+      'Sentindo-se inchado',
+      'Febre',
+      'Dar uma volta/circular',
+      'Indigestão',
+      'Memória/concentração',
+      'Mucosite/afta',
+      'Náusea',
+      'Nariz seco/ congestionado',
+      'Dores',
+      'Sexual',
+      'Pele seca/ coceira',
+      'Dormir',
+      'Mãos/pés formigando',
+    ],
+  },
+];
+
+const PERGUNTAS_PHQ9 = [
+  'Pouco interesse ou prazer em fazer as coisas',
+  'Sentir-se para baixo, deprimido ou sem esperanças',
+  'Dificuldade para dormir ou dormir demais',
+  'Sentir-se cansado ou com pouca energia',
+  'Falta de apetite ou comer em excesso',
+  'Sentir-se mal consigo mesmo — ou que você é um fracasso ou que decepcionou a si mesmo ou sua família',
+  'Dificuldade para se concentrar em algo, como ler o jornal ou ver televisão',
+  'Mover-se ou falar tão devagar que as outras pessoas possam ter notado — ou o oposto: estar tão agitado(a) ou inquieto(a) que se mexe muito mais que o normal',
+  'Pensamentos de que seria melhor estar morto(a) ou se machucar de alguma forma',
+];
+
+const PERGUNTAS_GAD7 = [
+  'Sentir-se nervoso, ansioso ou no limite',
+  'Não conseguir parar ou controlar a preocupação',
+  'Preocupar-se demais com diferentes coisas',
+  'Dificuldade para relaxar',
+  'Estar tão inquieto que é difícil ficar parado',
+  'Ficar facilmente irritado ou incomodado',
+  'Sentir medo como se algo horrível fosse acontecer',
+];
+
+const ENUNCIADO_PHQ9_GAD7 =
+  'Nas últimas duas semanas, com que frequência você foi incomodado pelos seguintes problemas?';
+
+export const PROTOCOLO_OFICIAL: ConteudoProtocolo = {
+  versao: 'oficial-1',
+  nome: 'Triagem de entrada: DT, PHQ-9 e GAD-7 (textos oficiais)',
+  textoOficialPendente: false,
+  introducoes: {
+    dt: 'DT - Termômetro de Distress e Lista de Problemas',
+    phq9: [
+      'PHQ-9 - Patient Health Questionnaire-9',
+      'Para rastreamento de depressão',
+      '',
+      ENUNCIADO_PHQ9_GAD7,
+    ].join('\n'),
+    gad7: [
+      'GAD-7 - Generalized Anxiety Disorder-7',
+      'Para rastreamento de ansiedade',
+      '',
+      ENUNCIADO_PHQ9_GAD7,
+    ].join('\n'),
+  },
+  introducaoListaProblemas:
+    'Indique a seguir se algum desses itens tem sido um problema para você na última semana, incluindo o dia de hoje. Certifique-se de assinalar SIM (S) ou NÃO (N) em cada item.',
+  fontes: {
+    dt: 'Decat, 2009. Tumeh, Bergerot (2025)',
+    phq9: 'Santos IS et al., Cadernos de Saúde Pública, 2013 (versão brasileira).',
+    gad7: 'Moreno AL et al., Temas em Psicologia, 2016 (versão brasileira).',
+  },
+  etapas: [
+    {
+      tipo: 'numero',
+      id: 'dt_termometro',
+      escala: 'dt',
+      texto:
+        'Primeiramente, marque um número de 0 a 10 que melhor descreve a quantidade de distress (sofrimento emocional) que você tem experimentado na última semana, incluindo o dia de hoje.',
+      minimo: 0,
+      maximo: 10,
+      rotulos: [
+        { valor: 10, texto: 'Extremo distress (extremo sofrimento emocional)' },
+        { valor: 0, texto: 'Sem distress (ausência de sofrimento emocional)' },
+      ],
+    },
+    ...LISTA_DE_PROBLEMAS.map(({ id, categoria, itens }) => ({
+      tipo: 'problemas' as const,
+      id,
+      escala: 'dt' as const,
+      categoria,
+      itens: itens.map((texto) => ({ id: idDoTexto(texto), texto })),
+    })),
+    { tipo: 'aberta', id: 'dt_outros', escala: 'dt', texto: 'Outros problemas:' },
+    // Order decided by the team: PHQ-9 before GAD-7.
+    ...PERGUNTAS_PHQ9.map((texto, indice) => ({
+      tipo: 'escolha' as const,
+      id: `phq9_${indice + 1}`,
+      escala: 'phq9' as const,
+      texto,
+      opcoes: OPCOES_FREQUENCIA,
+      // Question 9: thinking it would be better to be dead or of hurting herself.
+      alertaDeRisco: indice === 8,
+    })),
+    ...PERGUNTAS_GAD7.map((texto, indice) => ({
+      tipo: 'escolha' as const,
+      id: `gad7_${indice + 1}`,
+      escala: 'gad7' as const,
+      texto,
+      opcoes: OPCOES_FREQUENCIA,
+      alertaDeRisco: false,
     })),
   ],
 };
