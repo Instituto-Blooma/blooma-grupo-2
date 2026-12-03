@@ -1,10 +1,8 @@
-// Simulates a patient finishing the open part of the Distress Thermometer form (WhatsApp Flow)
-// in simulated mode: sends the same webhook Meta sends (an `nfm_reply`) to the local Convex backend.
+// Simulates a patient finishing the Distress Thermometer form (WhatsApp Flow) in simulated mode:
+// sends the same webhook Meta sends (an `nfm_reply`) to the local Convex backend. Everyone answers
+// the whole DT: the thermometer, the problem list and "Outros problemas:".
 //
-//   Part 1, the thermometer:
-//   pnpm run whatsapp:formulario -- --telefone 5511999998888 --nota 8
-//   Part 2, the problem list (only sent for a thermometer at or above the cut-off):
-//   pnpm run whatsapp:formulario -- --telefone 5511999998888 --grupo1 1,2 --grupo5 8,17 --outros "dor nas costas"
+//   pnpm run whatsapp:formulario -- --telefone 5511999998888 --nota 8 --grupo1 1,2 --grupo5 8,17 --outros "dor nas costas"
 //
 // --nota       thermometer value (0 to 10)
 // --grupo1…5   numbers of the items marked SIM in each problem group (1 = first item)
@@ -21,7 +19,7 @@ function opcao(nome) {
 
 const telefone = opcao('telefone')?.replace(/\D+/g, '');
 const nota = opcao('nota');
-if (!telefone) {
+if (!telefone || nota === undefined) {
   log('formulario', 'Use: pnpm run whatsapp:formulario -- --telefone 5511999998888 --nota 8');
   process.exit(1);
 }
@@ -45,31 +43,23 @@ if (!aberto) {
   process.exit(1);
 }
 
-const resposta = { flow_token: aberto.token };
-if (aberto.parte === 'nota') {
-  if (nota === undefined) {
-    log('formulario', 'O formulário aberto é o do Termômetro: informe --nota (0 a 10).');
-    process.exit(1);
+const resposta = { flow_token: aberto.token, nota: String(nota) };
+aberto.itensPorCategoria.forEach((total, indice) => {
+  const marcados = (opcao(`grupo${indice + 1}`) ?? '')
+    .split(/[\s,]+/)
+    .filter(Boolean)
+    .filter((numero) => Number(numero) >= 1 && Number(numero) <= total);
+  // The last group is split in two lists in the form (at most 20 items each).
+  if (indice === aberto.itensPorCategoria.length - 1) {
+    const metade = Math.ceil(total / 2);
+    resposta[`marcados_${indice + 1}`] = marcados.filter((numero) => Number(numero) <= metade);
+    resposta[`marcados_${indice + 1}b`] = marcados.filter((numero) => Number(numero) > metade);
+  } else {
+    resposta[`marcados_${indice + 1}`] = marcados;
   }
-  resposta.nota = String(nota);
-} else {
-  aberto.itensPorCategoria.forEach((total, indice) => {
-    const marcados = (opcao(`grupo${indice + 1}`) ?? '')
-      .split(/[\s,]+/)
-      .filter(Boolean)
-      .filter((numero) => Number(numero) >= 1 && Number(numero) <= total);
-    // The last group is split in two lists in the form (at most 20 items each).
-    if (indice === aberto.itensPorCategoria.length - 1) {
-      const metade = Math.ceil(total / 2);
-      resposta[`marcados_${indice + 1}`] = marcados.filter((numero) => Number(numero) <= metade);
-      resposta[`marcados_${indice + 1}b`] = marcados.filter((numero) => Number(numero) > metade);
-    } else {
-      resposta[`marcados_${indice + 1}`] = marcados;
-    }
-  });
-  const outros = opcao('outros');
-  if (outros) resposta.outros = outros;
-}
+});
+const outros = opcao('outros');
+if (outros) resposta.outros = outros;
 
 const agora = Date.now();
 const corpo = {

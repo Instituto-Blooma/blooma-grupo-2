@@ -4,8 +4,6 @@
     {
       "id": "NOTA",
       "title": "Termômetro de Distress",
-      "terminal": true,
-      "success": true,
       "data": {
         "titulo": {
           "type": "string",
@@ -47,6 +45,176 @@
         "rodape": {
           "type": "string",
           "__example__": "Decat, 2009. Tumeh, Bergerot (2025)"
+        },
+        "instrucao_oficial": {
+          "type": "string",
+          "__example__": "Indique a seguir se algum desses itens tem sido um problema para você."
+        },
+        "instrucao_lista": {
+          "type": "string",
+          "__example__": "Marque os itens que são um problema para você (SIM)."
+        },
+        "categoria_1": {
+          "type": "string",
+          "__example__": "Problemas Práticos"
+        },
+        "itens_1": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "title": {
+                "type": "string"
+              },
+              "description": {
+                "type": "string"
+              }
+            }
+          },
+          "__example__": [
+            {
+              "id": "1",
+              "title": "Item"
+            }
+          ]
+        },
+        "categoria_2": {
+          "type": "string",
+          "__example__": "Problemas Práticos"
+        },
+        "itens_2": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "title": {
+                "type": "string"
+              },
+              "description": {
+                "type": "string"
+              }
+            }
+          },
+          "__example__": [
+            {
+              "id": "1",
+              "title": "Item"
+            }
+          ]
+        },
+        "categoria_3": {
+          "type": "string",
+          "__example__": "Problemas Práticos"
+        },
+        "itens_3": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "title": {
+                "type": "string"
+              },
+              "description": {
+                "type": "string"
+              }
+            }
+          },
+          "__example__": [
+            {
+              "id": "1",
+              "title": "Item"
+            }
+          ]
+        },
+        "categoria_4": {
+          "type": "string",
+          "__example__": "Problemas Práticos"
+        },
+        "itens_4": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "title": {
+                "type": "string"
+              },
+              "description": {
+                "type": "string"
+              }
+            }
+          },
+          "__example__": [
+            {
+              "id": "1",
+              "title": "Item"
+            }
+          ]
+        },
+        "categoria_5": {
+          "type": "string",
+          "__example__": "Problemas Práticos"
+        },
+        "itens_5": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "title": {
+                "type": "string"
+              },
+              "description": {
+                "type": "string"
+              }
+            }
+          },
+          "__example__": [
+            {
+              "id": "1",
+              "title": "Item"
+            }
+          ]
+        },
+        "itens_5b": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "title": {
+                "type": "string"
+              },
+              "description": {
+                "type": "string"
+              }
+            }
+          },
+          "__example__": [
+            {
+              "id": "1",
+              "title": "Item"
+            }
+          ]
+        },
+        "pergunta_outros": {
+          "type": "string",
+          "__example__": "Outros problemas:"
         }
       },
       "layout": {
@@ -73,11 +241,28 @@
           },
           {
             "type": "Footer",
-            "label": "Enviar",
+            "label": "Continuar",
             "on-click-action": {
-              "name": "complete",
+              "name": "navigate",
+              "next": {
+                "type": "screen",
+                "name": "PROBLEMAS_1"
+              },
               "payload": {
-                "nota": "${form.nota}"
+                "instrucao_oficial": "${data.instrucao_oficial}",
+                "instrucao_lista": "${data.instrucao_lista}",
+                "categoria_1": "${data.categoria_1}",
+                "itens_1": "${data.itens_1}",
+                "categoria_2": "${data.categoria_2}",
+                "itens_2": "${data.itens_2}",
+                "categoria_3": "${data.categoria_3}",
+                "itens_3": "${data.itens_3}",
+                "categoria_4": "${data.categoria_4}",
+                "itens_4": "${data.itens_4}",
+                "categoria_5": "${data.categoria_5}",
+                "itens_5": "${data.itens_5}",
+                "itens_5b": "${data.itens_5b}",
+                "pergunta_outros": "${data.pergunta_outros}"
               }
             }
           }
@@ -974,6 +1159,7 @@
             "on-click-action": {
               "name": "complete",
               "payload": {
+                "nota": "${screen.NOTA.form.nota}",
                 "marcados_1": "${screen.PROBLEMAS_1.form.marcados_1}",
                 "marcados_2": "${screen.PROBLEMAS_2.form.marcados_2}",
                 "marcados_3": "${screen.PROBLEMAS_3.form.marcados_3}",

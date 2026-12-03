@@ -49,17 +49,13 @@ import {
   type Resposta,
 } from './lib/protocolo';
 import {
-  dadosDaLista,
-  dadosDaNota,
+  dadosDoFormulario,
   LEMBRETE_FORMULARIO,
-  respostaDaNota,
-  respostasDaLista,
+  PRIMEIRA_TELA,
+  respostasDoFormulario,
   resumoParaSimulador,
-  TELA_LISTA,
-  TELA_NOTA,
   TEXTO_BOTAO_FORMULARIO,
-  TEXTO_MENSAGEM_DA_LISTA,
-  textoDaMensagemDaNota,
+  textoDaMensagemDoFormulario,
   tokenDoFormulario,
 } from './lib/formularioTermometro';
 import { normalizarTexto } from './lib/texto';
@@ -203,15 +199,16 @@ async function guardarFormularioSemAvancar(
   if (
     checkin?.situacao !== 'em_andamento' ||
     checkin.formularioTd?.situacao !== 'aguardando' ||
-    formulario.token !== tokenDoFormulario(checkin._id, 'lista') ||
+    formulario.token !== tokenDoFormulario(checkin._id) ||
     !checkin.protocoloId
   ) {
     return;
   }
   const protocolo = await ctx.db.get('protocolosTriagem', checkin.protocoloId);
-  const daLista = protocolo ? respostasDaLista(protocolo, formulario.campos, Date.now()) : null;
-  if (!daLista) return;
-  const respostas = [...checkin.respostas, ...daLista];
+  const respostas = protocolo
+    ? respostasDoFormulario(protocolo, formulario.campos, Date.now())
+    : null;
+  if (!respostas) return;
   await ctx.db.patch('checkins', checkin._id, {
     respostas,
     proximaPergunta: respostas.length,
@@ -370,8 +367,8 @@ async function iniciarTriagem(
   const configuracao = await configuracaoDoHospital(ctx, paciente.organizationId);
   const agora = Date.now();
   // The thermometer goes as a form (WhatsApp Flow) when it is on and possible; else by messages.
-  const dadosNota =
-    configuracao.tdPorFormulario && formularioTdDisponivel() ? dadosDaNota(protocolo) : null;
+  const dadosFormulario =
+    configuracao.tdPorFormulario && formularioTdDisponivel() ? dadosDoFormulario(protocolo) : null;
   const checkinId = await ctx.db.insert('checkins', {
     pacienteId,
     organizationId: paciente.organizationId,
@@ -388,11 +385,10 @@ async function iniciarTriagem(
     iniciadoEm: agora,
   });
   await ctx.db.patch('pacientes', pacienteId, { checkinAtualId: checkinId });
-  if (dadosNota) {
-    await enviarFormularioTd(ctx, paciente.telefone, checkinId, 'nota', {
-      texto: textoDaMensagemDaNota(saudacao),
-      tela: TELA_NOTA,
-      dados: dadosNota,
+  if (dadosFormulario) {
+    await enviarFormularioTd(ctx, paciente.telefone, checkinId, {
+      texto: textoDaMensagemDoFormulario(saudacao),
+      dados: dadosFormulario,
     });
     return;
   }
@@ -400,17 +396,16 @@ async function iniciarTriagem(
   await enviarEtapa(ctx, paciente.telefone, protocolo, 0, configuracao, introducao);
 }
 
-/** Sends one part of the thermometer form and checks again in 24 h. */
+/** Sends the thermometer form (the whole DT) and checks again in 24 h. */
 async function enviarFormularioTd(
   ctx: MutationCtx,
   telefone: string,
   checkinId: Id<'checkins'>,
-  parte: 'nota' | 'lista',
-  mensagem: { texto: string; tela: string; dados: NonNullable<ReturnType<typeof dadosDaNota>> }
+  mensagem: { texto: string; dados: NonNullable<ReturnType<typeof dadosDoFormulario>> }
 ) {
   const enviadoEm = Date.now();
   await ctx.db.patch('checkins', checkinId, {
-    formularioTd: { enviadoEm, situacao: 'aguardando', parte },
+    formularioTd: { enviadoEm, situacao: 'aguardando' },
     tentativasInvalidas: 0,
   });
   await ctx.runMutation(internal.canal.enviarFormulario, {
@@ -418,8 +413,8 @@ async function enviarFormularioTd(
     formulario: 'termometro',
     texto: mensagem.texto,
     textoBotao: TEXTO_BOTAO_FORMULARIO,
-    token: tokenDoFormulario(checkinId, parte),
-    primeiraTela: mensagem.tela,
+    token: tokenDoFormulario(checkinId),
+    primeiraTela: PRIMEIRA_TELA,
     dados: mensagem.dados,
   });
   await ctx.scheduler.runAfter(PRAZO_FORMULARIO_MS, internal.triagem.verificarFormularioTd, {
@@ -481,20 +476,12 @@ async function tratarEnquantoFormularioAberto(
     await tirarDoFiltroDoFormulario(ctx, paciente);
   };
 
-  const parte = formulario.parte ?? 'nota';
   if (mensagem.formulario) {
-    if (mensagem.formulario.token !== tokenDoFormulario(checkin._id, parte)) {
-      console.warn('[triagem] formulário de outra parte ou de outra triagem: ignorado');
+    if (mensagem.formulario.token !== tokenDoFormulario(checkin._id)) {
+      console.warn('[triagem] formulário de outra triagem: ignorado');
       return false;
     }
-    const agora = Date.now();
-    const respostas =
-      parte === 'nota'
-        ? (() => {
-            const nota = respostaDaNota(protocolo, mensagem.formulario.campos, agora);
-            return nota ? [nota] : null;
-          })()
-        : respostasDaLista(protocolo, mensagem.formulario.campos, agora);
+    const respostas = respostasDoFormulario(protocolo, mensagem.formulario.campos, Date.now());
     if (!respostas) {
       await trocarPorTexto();
       await enviarEtapa(
@@ -511,7 +498,7 @@ async function tratarEnquantoFormularioAberto(
       formularioTd: { ...formulario, situacao: 'respondido' },
     });
     await tirarDoFiltroDoFormulario(ctx, paciente);
-    // Same path as the typed answers: the last answer decides what comes next (cut-off).
+    // Same path as the typed answers: after the last DT answer the cut-off decides what comes next.
     const ultima = respostas[respostas.length - 1];
     const antes = respostas.slice(0, -1);
     const atualizado = await ctx.db.get('checkins', checkin._id);
@@ -545,7 +532,6 @@ async function tratarEnquantoFormularioAberto(
   }
   const primeira = protocolo.etapas[0];
   if (
-    parte === 'nota' &&
     primeira?.tipo === 'numero' &&
     lerNumero(mensagem.texto, primeira.minimo, primeira.maximo) !== null
   ) {
@@ -859,11 +845,16 @@ async function avancar(
 ) {
   const respostas = [...checkin.respostas, resposta];
   const proxima = checkin.proximaPergunta + 1;
-  // Right after the thermometer: the problem list, PHQ-9 and GAD-7 only for a thermometer at or
-  // above the cut-off (when so configured).
+  // End of the DT (everyone answers it whole): PHQ-9 and GAD-7 only for a thermometer at or above
+  // the cut-off (when so configured).
   const etapaAtual = protocolo.etapas[checkin.proximaPergunta];
   const proximaEtapa = protocolo.etapas[proxima];
-  if (configuracao.gadPhqSomenteAcimaDoCorteDT && etapaAtual?.tipo === 'numero' && proximaEtapa) {
+  if (
+    configuracao.gadPhqSomenteAcimaDoCorteDT &&
+    etapaAtual?.escala === 'dt' &&
+    proximaEtapa &&
+    proximaEtapa.escala !== 'dt'
+  ) {
     const { dt } = calcularResultados(respostas, false);
     if (dt === undefined || dt < configuracao.cortes.dt) {
       await concluirTriagem(ctx, paciente, checkin, respostas, configuracao, true);
@@ -884,19 +875,6 @@ async function avancar(
       selecaoPendente: undefined,
       tentativasInvalidas: 0,
     });
-    // The thermometer was answered in the form: the problem list goes as its second part.
-    const dadosLista =
-      etapaAtual?.tipo === 'numero' && checkin.formularioTd?.situacao === 'respondido'
-        ? dadosDaLista(protocolo)
-        : null;
-    if (dadosLista) {
-      await enviarFormularioTd(ctx, paciente.telefone, checkin._id, 'lista', {
-        texto: TEXTO_MENSAGEM_DA_LISTA,
-        tela: TELA_LISTA,
-        dados: dadosLista,
-      });
-      return;
-    }
     await enviarEtapa(
       ctx,
       paciente.telefone,
@@ -1130,7 +1108,6 @@ export const formularioTdEmAberto = internalQuery({
     v.null(),
     v.object({
       token: v.string(),
-      parte: v.union(v.literal('nota'), v.literal('lista')),
       nota: v.object({ minimo: v.number(), maximo: v.number() }),
       itensPorCategoria: v.array(v.number()),
     })
@@ -1146,8 +1123,7 @@ export const formularioTdEmAberto = internalQuery({
     if (checkin?.formularioTd?.situacao !== 'aguardando' || !checkin.protocoloId) return null;
     const protocolo = await ctx.db.get('protocolosTriagem', checkin.protocoloId);
     const resumo = protocolo ? resumoParaSimulador(protocolo) : null;
-    const parte = checkin.formularioTd.parte ?? 'nota';
-    return resumo ? { token: tokenDoFormulario(checkin._id, parte), parte, ...resumo } : null;
+    return resumo ? { token: tokenDoFormulario(checkin._id), ...resumo } : null;
   },
 });
 

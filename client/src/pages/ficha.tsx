@@ -466,7 +466,7 @@ function ResultadoDaTriagem({ checkin }: { checkin: Checkin }) {
 
       {resultados?.gadPhqNaoAplicados ? (
         <p className="rounded-md bg-azul-clarinho px-3 py-2 text-azul-profundo">
-          Lista de problemas, PHQ-9 e GAD-7 não aplicados: o termômetro ficou abaixo do corte.
+          PHQ-9 e GAD-7 não aplicados: o termômetro ficou abaixo do corte.
         </p>
       ) : (
         <>

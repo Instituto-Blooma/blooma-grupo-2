@@ -417,8 +417,8 @@ async function criarTriagem(
   const contagem = { gad7: 0, phq9: 0 };
 
   for (const [indice, etapa] of protocolo.etapas.entries()) {
-    // Below the cut-off it stops at the thermometer (no problem list, PHQ-9 or GAD-7).
-    if (indice > 0 && !aplicarGadPhq) break;
+    // Everyone answers the whole DT; below the cut-off there is no PHQ-9 or GAD-7.
+    if (etapa.escala !== 'dt' && !aplicarGadPhq) break;
     const introducao =
       indice === 0
         ? `Obrigado, ${dados.apelido}! Agora vou fazer algumas perguntas para a equipe de psicologia entender como você está.`

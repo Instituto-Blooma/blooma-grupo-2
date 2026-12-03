@@ -2,27 +2,25 @@
  * Distress Thermometer (DT) as WhatsApp Flows (forms), without a server of ours.
  *
  * The Flow JSON is docs/whatsapp/flow-termometro.json (created at Meta by the team, its ID goes in
- * WHATSAPP_FLOW_TD_ID). It is sent in two parts, each a message that opens a different screen:
+ * WHATSAPP_FLOW_TD_ID). Every patient answers the whole DT in one form:
  *
- * 1. NOTA: the thermometer (one choice from 0 to 10) → field `nota`. Ends the form.
- * 2. Only for a thermometer at or above the cut-off: PROBLEMAS_1 … PROBLEMAS_5 (one problem
- *    category each, checkboxes: marked = SIM, not marked = NÃO) → `marcados_1` … `marcados_5`
- *    (the last category is split in two lists, `marcados_5` and `marcados_5b`, because a list
- *    holds at most 20 items), then OUTROS ("Outros problemas:", optional) → `outros`.
+ * - NOTA: the thermometer (one choice from 0 to 10) → field `nota`
+ * - PROBLEMAS_1 … PROBLEMAS_5: one problem category each, checkboxes (marked = SIM, not marked =
+ *   NÃO) → `marcados_1` … `marcados_5` (the last category is split in two lists, `marcados_5` and
+ *   `marcados_5b`, because a list holds at most 20 items)
+ * - OUTROS: "Outros problemas:" (optional) → `outros`; "Enviar" finishes the form.
  *
  * All the texts come from the published protocol and go in the message (`dados`); the Flow
- * passes them on from screen to screen. The answers arrive at the webhook when she finishes each
- * part, with the token `td:<check-in id>` (thermometer) or `tdl:<check-in id>` (problem list).
+ * passes them on from screen to screen. The answers arrive at the webhook when she finishes it,
+ * with the token `td:<check-in id>`. The cut-off (PHQ-9 and GAD-7) is applied after the DT.
  *
  * A protocol that does not fit these screens makes the thermometer go by messages, as before.
  */
 import { lerNumero, lerTextoAberto, type ConteudoProtocolo, type Resposta } from './protocolo';
 
-export const TELA_NOTA = 'NOTA';
-export const TELA_LISTA = 'PROBLEMAS_1';
+export const PRIMEIRA_TELA = 'NOTA';
 export const CATEGORIAS_NO_FORMULARIO = 5;
-const PREFIXO_TOKEN_NOTA = 'td:';
-const PREFIXO_TOKEN_LISTA = 'tdl:';
+const PREFIXO_TOKEN = 'td:';
 
 /** WhatsApp Flows limits: options per list, title and description of an option, heading. */
 const MAX_OPCOES = 20;
@@ -35,12 +33,11 @@ const MAX_TEXTO_TELA = 4096;
 export const INSTRUCAO_LISTA_FORMULARIO =
   'Marque os itens que são um problema para você (SIM). Os que ficarem sem marca contam como NÃO.';
 
-export type ParteDoFormulario = 'nota' | 'lista';
 type Item = { id: string; title: string; description?: string };
 type DadosFormulario = Record<string, string | Item[]>;
 
-export function tokenDoFormulario(checkinId: string, parte: ParteDoFormulario) {
-  return `${parte === 'nota' ? PREFIXO_TOKEN_NOTA : PREFIXO_TOKEN_LISTA}${checkinId}`;
+export function tokenDoFormulario(checkinId: string) {
+  return `${PREFIXO_TOKEN}${checkinId}`;
 }
 
 /** The DT steps in the order of the screens, or `null` if the protocol does not fit them. */
@@ -79,8 +76,8 @@ function item(id: string, texto: string, descricao?: string): Item {
   return { id, title: limitar(texto, MAX_TITULO), description: limitar(texto, MAX_DESCRICAO) };
 }
 
-/** Part 1 (screen NOTA): the official instruction and the 0 to 10 options with their labels. */
-export function dadosDaNota(
+/** Screen NOTA: the official instruction and the 0 to 10 options with their labels. */
+function dadosDaNota(
   protocolo: Pick<ConteudoProtocolo, 'etapas' | 'introducoes' | 'fontes'>
 ): DadosFormulario | null {
   const etapas = etapasDoFormulario(protocolo);
@@ -98,8 +95,8 @@ export function dadosDaNota(
   };
 }
 
-/** Part 2 (screens PROBLEMAS_1 … OUTROS): the official instruction, categories and items. */
-export function dadosDaLista(
+/** Screens PROBLEMAS_1 … OUTROS: the official instruction, categories and items. */
+function dadosDaLista(
   protocolo: Pick<ConteudoProtocolo, 'etapas' | 'introducaoListaProblemas'>
 ): DadosFormulario | null {
   const etapas = etapasDoFormulario(protocolo);
@@ -127,32 +124,37 @@ export function dadosDaLista(
   return dados;
 }
 
-/** WhatsApp message that opens part 1 (`saudacao` is "Obrigado, Maria!" or "Olá!"). */
-export function textoDaMensagemDaNota(saudacao: string) {
+/** Texts and lists of every screen, sent with the message (see the Flow JSON). */
+export function dadosDoFormulario(
+  protocolo: Pick<
+    ConteudoProtocolo,
+    'etapas' | 'introducoes' | 'fontes' | 'introducaoListaProblemas'
+  >
+): DadosFormulario | null {
+  const nota = dadosDaNota(protocolo);
+  const lista = dadosDaLista(protocolo);
+  return nota && lista ? { ...nota, ...lista } : null;
+}
+
+/** WhatsApp message that opens the form (`saudacao` is "Obrigado, Maria!" or "Olá!"). */
+export function textoDaMensagemDoFormulario(saudacao: string) {
   return [
     `${saudacao} Agora vou fazer algumas perguntas para a equipe de psicologia entender como você está.`,
     '',
-    'A primeira parte é o Termômetro de Distress. Toque em *Responder* para abrir.',
+    'A primeira parte é o Termômetro de Distress e a Lista de Problemas. Toque em *Responder* para abrir.',
     '',
     'Se não conseguir abrir, escreva TEXTO para responder por mensagens.',
   ].join('\n');
 }
 
-/** WhatsApp message that opens part 2. */
-export const TEXTO_MENSAGEM_DA_LISTA = [
-  'Obrigado! Agora, a Lista de Problemas. Toque em *Responder* para abrir.',
-  '',
-  'Se não conseguir abrir, escreva TEXTO para responder por mensagens.',
-].join('\n');
-
 export const TEXTO_BOTAO_FORMULARIO = 'Responder';
 
 /** Reply while a form is open and she wrote something else. */
 export const LEMBRETE_FORMULARIO =
-  'Para responder, toque em *Responder* na última mensagem do formulário.\n\nSe não conseguir abrir, escreva TEXTO para responder por mensagens.';
+  'Para responder, toque em *Responder* na mensagem do Termômetro de Distress.\n\nSe não conseguir abrir, escreva TEXTO para responder por mensagens.';
 
-/** Part 1 answer: the thermometer value, as a typed answer would be stored, or `null`. */
-export function respostaDaNota(
+/** The thermometer value, as a typed answer would be stored, or `null`. */
+function respostaDaNota(
   protocolo: Pick<ConteudoProtocolo, 'etapas'>,
   campos: Record<string, string | string[]>,
   respondidaEm: number
@@ -173,8 +175,8 @@ export function respostaDaNota(
   };
 }
 
-/** Part 2 answers: every category (each item SIM or NÃO) and "Outros problemas", in order. */
-export function respostasDaLista(
+/** Every category (each item SIM or NÃO) and "Outros problemas", in order. */
+function respostasDaLista(
   protocolo: Pick<ConteudoProtocolo, 'etapas'>,
   campos: Record<string, string | string[]>,
   respondidaEm: number
@@ -214,15 +216,26 @@ export function respostasDaLista(
   return respostas;
 }
 
+/**
+ * The DT answers of the finished form, in the order of the protocol steps (the same shape as the
+ * typed answers), or `null` if the thermometer value is missing or the protocol does not fit.
+ */
+export function respostasDoFormulario(
+  protocolo: Pick<ConteudoProtocolo, 'etapas'>,
+  campos: Record<string, string | string[]>,
+  respondidaEm: number
+): Resposta[] | null {
+  const nota = respostaDaNota(protocolo, campos, respondidaEm);
+  const lista = respostasDaLista(protocolo, campos, respondidaEm);
+  return nota && lista ? [nota, ...lista] : null;
+}
+
 /** What goes in the conversation history (and is checked for risk words) for a finished form. */
 export function textoDoFormulario(campos: Record<string, string | string[]>) {
   const outros = typeof campos.outros === 'string' ? campos.outros.trim() : '';
-  if (typeof campos.nota === 'string') {
-    return `[Formulário do Termômetro de Distress respondido: nota ${campos.nota}]`;
-  }
-  return outros
-    ? `[Formulário da Lista de Problemas respondido]\nOutros problemas: ${outros}`
-    : '[Formulário da Lista de Problemas respondido]';
+  const nota = typeof campos.nota === 'string' ? `: nota ${campos.nota}` : '';
+  const titulo = `[Formulário do Termômetro de Distress respondido${nota}]`;
+  return outros ? `${titulo}\nOutros problemas: ${outros}` : titulo;
 }
 
 /** For the simulator: the thermometer range and how many items each category has. */

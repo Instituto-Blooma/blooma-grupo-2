@@ -1067,7 +1067,7 @@ function NotasDeCorte({
           {caixa(
             somenteAcima,
             setSomenteAcima,
-            'Lista de problemas, PHQ-9 e GAD-7 só para quem tiver a DT no corte ou acima'
+            'PHQ-9 e GAD-7 só para quem tiver a DT no corte ou acima'
           )}
           {somenteAcima ? (
             <p className="rounded-md bg-pessego px-3 py-2 text-laranja-escuro">

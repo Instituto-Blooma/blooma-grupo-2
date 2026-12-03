@@ -97,7 +97,7 @@ export type ConfiguracaoTriagem = {
   mensagemRoboNaoEntendeu: string;
   cortes: Cortes;
   regra: Regra;
-  /** Problem list, PHQ-9 and GAD-7 only when the DT is at or above its cut-off (7). */
+  /** PHQ-9 and GAD-7 only when the DT is at or above its cut-off (7); the whole DT is for everyone. */
   gadPhqSomenteAcimaDoCorteDT: boolean;
   /** Weekly re-check (Mondays 9h). OFF: the MVP is the entry triage only (decided 26/11). */
   checkinSemanalAtivo: boolean;
