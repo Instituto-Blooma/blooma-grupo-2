@@ -117,20 +117,20 @@ pnpm run demo:pacientes -- --hospital <slug>  # outro hospital (o endereço curt
 
 Antes das pacientes, o comando dá ao hospital uma **cartilha de teste** (um PDF de uma página, só se o hospital ainda não tiver cartilha: um PDF de verdade nunca é trocado) e um **termo de teste** do hospital (só se ele ainda não tiver o próprio).
 
-Cria 10 pacientes fictícias, com telefones `+55 00 90000-0001` a `-0010` (o DDD 00 não existe):
+Cria 10 pacientes fictícias, com telefones `+55 00 9000-0001` a `-0010` (o DDD 00 não existe):
 
-| Paciente          | O que mostra                                                           |
-| ----------------- | ---------------------------------------------------------------------- |
-| Joana Pereira     | Pergunta 9 do PHQ-9 acima de "Nenhuma vez" → urgente, sinal de risco   |
-| Luíza Costa       | Escreveu uma palavra de risco → urgente, sinal de risco                |
-| Teresa Alves      | Prioridade alta                                                        |
-| Cláudia Moura     | Prioridade moderada                                                    |
-| Rita Gomes        | O robô não entendeu as respostas                                       |
-| Maria Silva       | Termômetro abaixo do corte: GAD-7 e PHQ-9 não aplicados, só aviso      |
-| Helena Rocha      | Termômetro abaixo do corte ("tres"): só aviso                          |
-| Beatriz Nunes     | Cadastro incompleto                                                    |
-| +55 00 90000-0009 | Recebeu a boas-vindas, a cartilha e o termo, mas ainda não aceitou     |
-| Sônia Ramos       | Terminou a triagem e depois escreveu "Cartilha": recebeu o PDF de novo |
+| Paciente         | O que mostra                                                           |
+| ---------------- | ---------------------------------------------------------------------- |
+| Joana Pereira    | Pergunta 9 do PHQ-9 acima de "Nenhuma vez" → urgente, sinal de risco   |
+| Luíza Costa      | Escreveu uma palavra de risco → urgente, sinal de risco                |
+| Teresa Alves     | Prioridade alta                                                        |
+| Cláudia Moura    | Prioridade moderada                                                    |
+| Rita Gomes       | O robô não entendeu as respostas                                       |
+| Maria Silva      | Termômetro abaixo do corte: GAD-7 e PHQ-9 não aplicados, só aviso      |
+| Helena Rocha     | Termômetro abaixo do corte ("tres"): só aviso                          |
+| Beatriz Nunes    | Cadastro incompleto                                                    |
+| +55 00 9000-0009 | Recebeu a boas-vindas, a cartilha e o termo, mas ainda não aceitou     |
+| Sônia Ramos      | Terminou a triagem e depois escreveu "Cartilha": recebeu o PDF de novo |
 
 Se faltar código do hospital, termo, palavras de risco ou protocolo, o comando cria versões de teste. Rodar de novo recria as mesmas pacientes. Para apagar tudo, use o comando abaixo.
 
