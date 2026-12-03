@@ -16,12 +16,18 @@ export const EXPLICACAO_LISTA_PROBLEMAS_PADRAO = [
   'Se nenhum item do grupo acontecer com você, escreva "nenhum".',
 ].join('\n');
 
+// Every default text makes clear (decided 03/12): the messages are automatic (except the ones
+// that start with the name of someone from the team), her answers can be read by the psychology
+// team to help her, and this is a triage channel, not a direct care channel.
+
 /**
  * Fixed reply when the patient writes something that is not an answer (there is no channel for
  * her to ask for care from home). The hospital channel is still to be defined: placeholder.
  */
 export const MENSAGEM_LIVRE_PADRAO = [
-  'Este número é só para a triagem e não é acompanhado em tempo real.',
+  'Esta é uma mensagem automática.',
+  '',
+  'Este número é um canal de triagem, não um canal de atendimento direto, e não é acompanhado em tempo real. A equipe de psicologia pode ler suas respostas para ajudar você a ter o atendimento de que precisa.',
   '',
   'Para falar com a equipe do hospital, use [canal de atendimento do hospital].',
   '',
@@ -33,9 +39,9 @@ export const MENSAGEM_LIVRE_PADRAO = [
  * hospital's service channel (still to be defined: placeholder). The case goes to the queue too.
  */
 export const MENSAGEM_ROBO_NAO_ENTENDEU_PADRAO = [
-  'Não consegui entender suas respostas.',
+  'Esta é uma mensagem automática: não consegui entender suas respostas.',
   '',
-  'Para continuar o atendimento, fale com a equipe do hospital pelo [canal de atendimento do hospital].',
+  'Este número é um canal de triagem, não um canal de atendimento direto. Para continuar o atendimento, fale com a equipe do hospital pelo [canal de atendimento do hospital].',
   '',
   'Se você está em perigo, ligue 188 (CVV) ou 192 (SAMU).',
   '',
@@ -48,18 +54,20 @@ export const MENSAGEM_ROBO_NAO_ENTENDEU_PADRAO = [
  * No promise of when the team will answer.
  */
 export const BOAS_VINDAS_PADRAO = [
-  'Olá! Aqui é a equipe de psicologia do hospital.',
+  'Olá! Este é o canal de triagem da equipe de psicologia do hospital.',
   '',
-  'Esta conversa é um primeiro contato com a equipe de psicologia e não substitui a avaliação de um psicólogo.',
+  'As mensagens deste número são automáticas, menos as que começam com o nome de alguém da equipe. Suas respostas podem ser lidas pela equipe de psicologia, para ajudar você a ter o atendimento de que precisa.',
+  '',
+  'Este não é um canal de atendimento direto: é um primeiro contato com a equipe de psicologia e não substitui a avaliação de um psicólogo.',
   '',
   'Antes de começar, leia com calma as próximas mensagens.',
 ].join('\n');
 
 /** Closing message of the triage (CVV 188 / SAMU 192 are added after a risk answer). */
 export const MENSAGEM_FINAL_PADRAO = [
-  'Obrigado por responder! A equipe de psicologia do hospital vai ver suas respostas.',
+  'Obrigado por responder! A equipe de psicologia do hospital pode ler suas respostas para ajudar você a ter o atendimento de que precisa.',
   '',
-  'Lembrando: esta conversa foi um primeiro contato com a equipe de psicologia e não substitui a avaliação de um psicólogo.',
+  'Lembrando: este é um canal de triagem com mensagens automáticas, não um canal de atendimento direto, e não substitui a avaliação de um psicólogo.',
 ].join('\n');
 
 /** Cut-off scores: at or above the cut-off the scale is "above the cut". */
